@@ -1,5 +1,5 @@
 import { redis } from "./redis";
-import { CONTRACT_TYPES, type Currency } from "./contract-types";
+import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, type Currency } from "./contract-types";
 
 export type CurrencyDefinition = {
   code: Currency;
@@ -12,6 +12,7 @@ export type CurrencyDefinition = {
 };
 
 const catalogKey = "currencies:catalog";
+const deletedCurrenciesKey = "currencies:deleted";
 const advisorCurrencyChangeKey = "currencies:advisor-change-enabled";
 const legacyUsdRateKey = "dashboard:exchange-rate-bob-usd";
 const contractCurrencyKey = (type: string) => `contract-currency:${type}`;
@@ -33,18 +34,27 @@ function isDefinition(value: unknown): value is CurrencyDefinition {
 }
 
 export async function getCurrencyCatalog(): Promise<CurrencyDefinition[]> {
-  const stored = await redis.get<unknown>(catalogKey);
+  const [stored, deletedStored] = await Promise.all([
+    redis.get<unknown>(catalogKey),
+    redis.get<unknown>(deletedCurrenciesKey),
+  ]);
+  const deletedCodes = new Set(Array.isArray(deletedStored)
+    ? deletedStored.filter((code): code is string => typeof code === "string")
+    : []);
+  let catalog: CurrencyDefinition[];
   if (!Array.isArray(stored) || !stored.every(isDefinition)) {
     const legacyUsdRate = await redis.get<number>(legacyUsdRateKey);
-    return DEFAULT_CURRENCY_CATALOG.map((item) => item.code === "USD" && typeof legacyUsdRate === "number" && legacyUsdRate > 0
+    catalog = DEFAULT_CURRENCY_CATALOG.map((item) => item.code === "USD" && typeof legacyUsdRate === "number" && legacyUsdRate > 0
       ? { ...item, bobPerUnit: legacyUsdRate }
       : { ...item });
+    return catalog.filter((item) => !deletedCodes.has(item.code));
   }
 
   // Merge in defaults so a newly supported built-in currency appears without overwriting admin data.
   const byCode = new Map(stored.map((item) => [item.code, item]));
   for (const item of DEFAULT_CURRENCY_CATALOG) if (!byCode.has(item.code)) byCode.set(item.code, { ...item });
-  return [...byCode.values()];
+  catalog = [...byCode.values()];
+  return catalog.filter((item) => !deletedCodes.has(item.code));
 }
 
 export async function getEnabledCurrencies(): Promise<CurrencyDefinition[]> {
@@ -70,10 +80,40 @@ export async function setCurrencyDefinition(definition: CurrencyDefinition): Pro
     ? catalog.map((item) => item.code === definition.code ? definition : item)
     : [...catalog, definition];
   await redis.set(catalogKey, next);
+  const deletedStored = await redis.get<unknown>(deletedCurrenciesKey);
+  const remainingDeleted = Array.isArray(deletedStored)
+    ? deletedStored.filter((code): code is string => typeof code === "string" && code !== definition.code)
+    : [];
+  if (remainingDeleted.length) await redis.set(deletedCurrenciesKey, remainingDeleted);
+  else await redis.del(deletedCurrenciesKey);
   if (definition.code === "USD" && definition.bobPerUnit !== null) {
     // Keep the previous dashboard setting in sync for older deployments and callers.
     await redis.set(legacyUsdRateKey, definition.bobPerUnit);
   }
+}
+
+export async function deleteCurrencyDefinition(code: Currency): Promise<void> {
+  if (!/^[A-Z]{3}$/.test(code)) throw new Error("Código de divisa inválido.");
+  if (code === "BOB") throw new Error("BOB es la divisa base y no se puede eliminar.");
+
+  const catalog = await getCurrencyCatalog();
+  if (!catalog.some((item) => item.code === code)) throw new Error("No se encontró la divisa que intentas eliminar.");
+
+  const assignments = await Promise.all(TEMPLATE_CONTRACT_TYPES.map(async ({ id }) => [id, await redis.get<string>(contractCurrencyKey(id))] as const));
+  if (assignments.some(([, assignedCode]) => assignedCode === code)) {
+    throw new Error("La divisa está asignada a un tipo de contrato. Cambia esa asignación antes de eliminarla.");
+  }
+
+  const deletedStored = await redis.get<unknown>(deletedCurrenciesKey);
+  const deletedCodes = new Set(Array.isArray(deletedStored)
+    ? deletedStored.filter((item): item is string => typeof item === "string")
+    : []);
+  deletedCodes.add(code);
+  await redis.set(deletedCurrenciesKey, [...deletedCodes]);
+  await redis.set(catalogKey, catalog.filter((item) => item.code !== code));
+  await Promise.all(CONTRACT_TYPES.map(async ({ id }) => {
+    if (await redis.get<string>(contractCurrencyKey(id)) === code) await redis.del(contractCurrencyKey(id));
+  }));
 }
 
 export async function getContractCurrency(type: string): Promise<Currency> {
@@ -90,7 +130,7 @@ export async function getContractCurrencies(): Promise<Record<string, Currency>>
 }
 
 export async function setContractCurrency(type: string, currency: Currency): Promise<void> {
-  if (!CONTRACT_TYPES.some((item) => item.id === type)) throw new Error("Tipo de contrato inválido.");
+  if (!TEMPLATE_CONTRACT_TYPES.some((item) => item.id === type)) throw new Error("Solo se puede configurar la divisa de los modelos de exclusividad disponibles.");
   const enabled = await getEnabledCurrencies();
   if (!enabled.some((item) => item.code === currency)) throw new Error("La divisa no está activa o aún no tiene tipo de cambio configurado.");
   await redis.set(contractCurrencyKey(type), currency);

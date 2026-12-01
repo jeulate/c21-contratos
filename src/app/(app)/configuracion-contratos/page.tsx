@@ -1,6 +1,6 @@
 import { requireSession, withSessionTenant } from "@/lib/auth";
 import { ContractCurrencySettings } from "@/components/contract-currency-settings";
-import { CONTRACT_TYPES } from "@/lib/contract-types";
+import { TEMPLATE_CONTRACT_TYPES } from "@/lib/contract-types";
 import { getAdvisorCurrencyChangeAllowed, getContractCurrencies, getCurrencyCatalog } from "@/lib/contract-currencies";
 import { getContractFormOptions } from "@/lib/contract-form-options";
 import { ContractFormOptionSettings } from "@/components/contract-form-option-settings";
@@ -23,7 +23,7 @@ export default async function ContractSettingsPage() {
       <div className="rounded-xl border border-gold-200 bg-gold-50/70 p-4 text-sm text-ink-soft dark:border-carbon-700 dark:bg-carbon-900 dark:text-carbon-300">
         El dashboard consolida los montos en bolivianos usando las equivalencias que configures manualmente. No se consultan ni actualizan tipos de cambio automáticamente.
       </div>
-      <ContractCurrencySettings types={CONTRACT_TYPES} currencies={currencyCatalog} values={currencyAssignments} advisorsCanChangeCurrency={advisorsCanChangeCurrency} />
+      <ContractCurrencySettings types={TEMPLATE_CONTRACT_TYPES} currencies={currencyCatalog} values={currencyAssignments} advisorsCanChangeCurrency={advisorsCanChangeCurrency} />
       <ContractFormOptionSettings options={formOptions} />
       <ContractPrintSettingsForm settings={printSettings} />
     </div>

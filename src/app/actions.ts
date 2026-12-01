@@ -8,10 +8,11 @@ import { requireSession, requirePlatformAdmin, isStaff, withSessionTenant } from
 import { COOKIE, signSession, Role } from "@/lib/session";
 import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
-import { CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
+import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
+import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
 import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
 import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, getActiveTemplate, getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
-import { getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
+import { deleteCurrencyDefinition, getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
 import { getContractFormOptions, setContractFormOptions } from "@/lib/contract-form-options";
 import { setContractPrintSettings } from "@/lib/contract-print-settings";
 import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
@@ -76,6 +77,9 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   if (session.role === "legal") return { error: "El área legal tiene acceso de revisión, no de edición de contratos." };
   const parsed = contractSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!id && !(await getEnabledContractTypeIds()).includes(parsed.data.tipo)) {
+    return { error: "Este tipo de contrato no está habilitado para nuevas creaciones en tu oficina." };
+  }
   const currentContract = id ? await getContract(id) : null;
   const configuredValidityUnits = (await getContractFormOptions()).validityUnits;
   if (!configuredValidityUnits.includes(parsed.data.vigenciaUnidad) && currentContract?.vigenciaUnidad !== parsed.data.vigenciaUnidad) {
@@ -181,6 +185,21 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   redirect(`/contratos/${created.id}`);
   });
 }
+export async function saveEnabledContractTypesAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
+    const selected = fd.getAll("enabledContractTypes").map(String);
+    try {
+      const enabled = await setEnabledContractTypeIds(selected);
+      revalidatePath("/gestion-contratos");
+      revalidatePath("/contratos/nuevo");
+      return { ok: `Se guardaron ${enabled.length} tipos de contrato disponibles para la oficina.` };
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+  });
+}
+
 export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
@@ -199,7 +218,7 @@ export async function saveContractCurrencyAction(_: FormState, fd: FormData): Pr
   const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const parsed = z.object({
-    tipo: z.enum(CONTRACT_TYPES.map((item) => item.id) as [string, ...string[]]),
+    tipo: z.enum(TEMPLATE_CONTRACT_TYPES.map((item) => item.id) as [string, ...string[]]),
     moneda: z.string().regex(/^[A-Z]{3}$/),
   }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -239,7 +258,7 @@ export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): 
   const rate = parsed.data.bobPerUnit === "" ? null : parsed.data.bobPerUnit;
   const enabled = parsed.data.enabled === "true";
   if (!enabled && current) {
-    const assigned = await Promise.all(CONTRACT_TYPES.map(async (type) => [type.label, await getContractCurrency(type.id)] as const));
+    const assigned = await Promise.all(TEMPLATE_CONTRACT_TYPES.map(async (type) => [type.label, await getContractCurrency(type.id)] as const));
     const assignedTo = assigned.filter(([, currency]) => currency === current.code).map(([label]) => label);
     if (assignedTo.length) return { error: `Antes de desactivar ${current.code}, cambia la divisa de: ${assignedTo.join(", ")}.` };
   }
@@ -255,6 +274,32 @@ export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): 
   return { ok: `${parsed.data.code} guardada correctamente.` };
   });
 }
+export async function deleteCurrencyDefinitionAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
+    const parsed = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Código de divisa inválido.") })
+      .safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Selecciona una divisa válida." };
+
+    const contracts = await listContracts();
+    const contractUsageCount = contracts.filter((contract) => contract.moneda === parsed.data.code).length;
+    if (contractUsageCount > 0) {
+      return { error: `No se puede eliminar ${parsed.data.code}: está registrada en ${contractUsageCount} contrato(s). Desactívala si no quieres usarla en nuevos contratos.` };
+    }
+
+    try {
+      await deleteCurrencyDefinition(parsed.data.code);
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo eliminar la divisa." };
+    }
+
+    revalidatePath("/configuracion-contratos");
+    revalidatePath("/contratos/nuevo");
+    revalidatePath("/dashboard");
+    return { ok: `La divisa ${parsed.data.code} fue eliminada del catálogo de esta oficina.` };
+  });
+}
+
 export async function saveDashboardExchangeRateAction(_: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
