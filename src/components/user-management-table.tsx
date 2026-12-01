@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { resetPassword, toggleUser } from "@/app/actions";
 import { UserEditForm } from "@/components/user-edit-form";
+import { CorporateSelect } from "@/components/corporate-select";
 
 type ManagedUser = {
   username: string;
@@ -53,9 +54,7 @@ export function UserManagementTable({
         <label className="sr-only" htmlFor="user-search">Buscar usuarios</label>
         <input id="user-search" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Buscar por nombre, usuario, oficina o rol" className="input w-full sm:w-80" />
         <label className="flex items-center gap-2 text-xs text-ink-mute dark:text-carbon-400">Mostrar
-          <select className="input w-20" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} aria-label="Cantidad de usuarios por página">
-            {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
-          </select>
+          <CorporateSelect id="user-page-size" ariaLabel="Cantidad de usuarios por página" value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); setPage(1); }} options={[10, 20, 50, 100].map((size) => ({ value: String(size), label: String(size) }))} containerClassName="w-24" triggerClassName="min-h-10" />
         </label>
       </div>
     </div>

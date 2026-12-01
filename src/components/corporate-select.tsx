@@ -15,6 +15,7 @@ export function CorporateSelect({
   onValueChange,
   searchable = false,
   searchPlaceholder = "Buscar opción...",
+  disabled = false,
   containerClassName = "",
   triggerClassName = "",
   ariaLabel,
@@ -29,6 +30,7 @@ export function CorporateSelect({
   onValueChange?: (value: string) => void;
   searchable?: boolean;
   searchPlaceholder?: string;
+  disabled?: boolean;
   containerClassName?: string;
   triggerClassName?: string;
   ariaLabel?: string;
@@ -117,14 +119,15 @@ export function CorporateSelect({
         aria-activedescendant={open ? `${listboxId}-${activeIndex}` : undefined}
         aria-required={required}
         aria-invalid={invalid}
-        onClick={() => { setTouched(true); setOpen((current) => !current); }}
+        disabled={disabled}
+        onClick={() => { if (!disabled) { setTouched(true); setOpen((current) => !current); } }}
         onMouseEnter={() => { setHovered(true); setDarkMode(document.documentElement.classList.contains("dark")); }}
         onMouseLeave={() => setHovered(false)}
         onFocus={() => { setFocused(true); setDarkMode(document.documentElement.classList.contains("dark")); }}
         onBlur={() => { setTouched(true); setFocused(false); }}
         onKeyDown={handleKeyDown}
         style={highlightStyle}
-        className={`input corporate-select-trigger flex min-h-11 items-center justify-between gap-3 rounded-xl text-left transition-colors ${triggerClassName} ${invalid ? "border-red-500 focus:border-red-500 focus:ring-red-500/20 dark:border-red-400" : valid ? "border-emerald-500 focus:border-emerald-600 focus:ring-emerald-500/25 dark:border-emerald-400 dark:focus:border-emerald-300" : ""}`}
+        className={`input corporate-select-trigger flex min-h-11 items-center justify-between gap-3 rounded-xl text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${triggerClassName} ${invalid ? "border-red-500 focus:border-red-500 focus:ring-red-500/20 dark:border-red-400" : valid ? "border-emerald-500 focus:border-emerald-600 focus:ring-emerald-500/25 dark:border-emerald-400 dark:focus:border-emerald-300" : ""}`}
       >
         <span className={`flex min-w-0 items-center gap-2 ${selectedOption ? "truncate" : "truncate text-ink-mute dark:text-carbon-400"}`}>
           {selectedOption?.icon}

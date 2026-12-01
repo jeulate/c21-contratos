@@ -3,6 +3,7 @@
 import { useFormState } from "react-dom";
 import { useEffect, useState } from "react";
 import { updateUserAction } from "@/app/actions";
+import { CorporateSelect } from "@/components/corporate-select";
 
 type EditableOffice = { id: string; name: string; status: "active" | "inactive" };
 type EditableUser = { username: string; name: string; role: "admin" | "administrativo" | "legal" | "asesor"; officeId?: string };
@@ -71,18 +72,12 @@ export function UserEditForm({
       </div>
       <div>
         <label className="label" htmlFor={`edit-role-${user.username}`}>Rol</label>
-        <select id={`edit-role-${user.username}`} name="role" className="input" defaultValue={user.role} disabled={isCurrentUser}>
-          {Object.entries(roleLabels).filter(([value]) => value !== "admin" || allowAdminRole || user.role === "admin").map(([value, label]) => <option key={value} value={value} disabled={value === "admin" && !allowAdminRole}>{label}</option>)}
-        </select>
-        {isCurrentUser && <input type="hidden" name="role" value={user.role} />}
+        <CorporateSelect id={`edit-role-${user.username}`} name="role" defaultValue={user.role} disabled={isCurrentUser} options={Object.entries(roleLabels).filter(([value]) => value !== "admin" || allowAdminRole || user.role === "admin").map(([value, label]) => ({ value, label }))} />
         {isCurrentUser && <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Tu propio rol no se puede cambiar.</p>}
       </div>
       {allowOfficeSelection && <div>
         <label className="label" htmlFor={`edit-office-${user.username}`}>Oficina</label>
-        <select id={`edit-office-${user.username}`} name="officeId" className="input" defaultValue={user.officeId ?? ""} required>
-          <option value="" disabled>Selecciona una oficina</option>
-          {offices.map((office) => <option value={office.id} key={office.id}>{office.name}{office.status === "inactive" ? " · Inactiva" : ""}</option>)}
-        </select>
+        <CorporateSelect id={`edit-office-${user.username}`} name="officeId" defaultValue={user.officeId ?? ""} required placeholder="Selecciona una oficina" options={offices.map((office) => ({ value: office.id, label: `${office.name}${office.status === "inactive" ? " · Inactiva" : ""}` }))} />
       </div>}
       {state.error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{state.error}</p>}
       <div className="mt-2 flex justify-end gap-2"><button className="btn-ghost" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="btn" type="submit">Revisar cambios</button></div>
