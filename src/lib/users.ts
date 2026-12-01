@@ -40,6 +40,13 @@ export async function listUsers(): Promise<User[]> {
   return users.filter((u): u is User => Boolean(u && u.officeId === officeId)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export async function listAllUsers(): Promise<User[]> {
+  const usernames = await redis.global.smembers("users:all");
+  if (!usernames.length) return [];
+  const users = await redis.global.mget<(User | null)[]>(...usernames.map(key));
+  return users.filter((user): user is User => Boolean(user)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function createUser(input: { username: string; name: string; role: Role; password: string; officeId: string }) {
   const username = input.username.toLowerCase();
   if (await getUser(username)) throw new Error("Ese usuario ya existe");
@@ -58,12 +65,13 @@ export async function createUser(input: { username: string; name: string; role: 
 
 export async function patchUser(
   username: string,
-  patch: Partial<Pick<User, "active" | "role" | "advisorProfile">> & { password?: string },
+  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId">> & { password?: string },
+  options: { allowCrossOffice?: boolean } = {},
 ) {
   const u = await getUser(username);
   if (!u) throw new Error("Usuario no encontrado");
   const officeId = getTenantContext();
-  if (officeId && u.officeId !== officeId) throw new Error("No tienes permiso para modificar este usuario.");
+  if (!options.allowCrossOffice && (!officeId || u.officeId !== officeId)) throw new Error("No tienes permiso para modificar este usuario.");
   const { password, ...rest } = patch;
   await redis.global.set(key(username), {
     ...u,

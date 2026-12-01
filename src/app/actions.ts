@@ -380,6 +380,46 @@ export async function createUserAction(_: FormState, fd: FormData): Promise<Form
   return { ok: `Usuario ${parsed.data.username} creado` };
 }
 
+export async function updateUserAction(username: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin"]);
+  return withSessionTenant(session, async () => {
+    const user = await getUser(username);
+    if (!user) return { error: "No se encontró el usuario que intentas editar." };
+    if (user.platformAdmin || isPlatformAdminUsername(user.username)) {
+      return { error: "La cuenta de administrador de plataforma está protegida." };
+    }
+    if (!session.platformAdmin && user.officeId !== session.officeId) {
+      return { error: "No tienes permiso para editar usuarios de otra oficina." };
+    }
+
+    const parsed = z.object({
+      name: z.string().trim().min(2, "Indica el nombre completo.").max(100, "El nombre no puede superar 100 caracteres."),
+      role: z.enum(["admin", "administrativo", "legal", "asesor"]),
+      officeId: z.string().optional(),
+    }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    if (username === session.username && parsed.data.role !== user.role) {
+      return { error: "No puedes cambiar tu propio rol." };
+    }
+
+    const officeId = session.platformAdmin ? parsed.data.officeId : session.officeId;
+    if (!officeId) return { error: "Selecciona una oficina para el usuario." };
+    if (session.platformAdmin && !parsed.data.officeId) return { error: "Selecciona la oficina correspondiente." };
+    const office = await getOffice(officeId);
+    if (!office) return { error: "La oficina seleccionada ya no existe." };
+
+    try {
+      await patchUser(username, { name: parsed.data.name, role: parsed.data.role as Role, officeId }, { allowCrossOffice: session.platformAdmin });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo actualizar el usuario." };
+    }
+
+    revalidatePath("/usuarios");
+    revalidatePath("/", "layout");
+    return { ok: `Datos de ${parsed.data.name} actualizados${session.platformAdmin ? ` para ${office.name}` : ""}.` };
+  });
+}
+
 export async function createOfficeAction(_: FormState, fd: FormData): Promise<FormState> {
   const session = await requirePlatformAdmin();
   const parsed = z.object({ name: z.string().trim().min(3).max(100), subscriptionEndsOn: z.string().optional() })
@@ -413,7 +453,7 @@ export async function toggleUser(username: string, active: boolean) {
   const s = await requireSession(["admin"]);
   return withSessionTenant(s, async () => {
   if (s.username === username) return;
-  await patchUser(username, { active });
+  await patchUser(username, { active }, { allowCrossOffice: s.platformAdmin });
   revalidatePath("/usuarios");
   });
 }
@@ -421,7 +461,7 @@ export async function resetPassword(username: string, fd: FormData) {
   const session = await requireSession(["admin"]);
   return withSessionTenant(session, async () => {
   const password = String(fd.get("password") ?? "");
-  if (password.length >= 8) await patchUser(username, { password });
+  if (password.length >= 8) await patchUser(username, { password }, { allowCrossOffice: session.platformAdmin });
   revalidatePath("/usuarios");
   });
 }
