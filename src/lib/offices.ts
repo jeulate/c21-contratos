@@ -165,6 +165,7 @@ export async function ensureOfficeTenancyInitialized() {
       "contract-form-options:property-types", "contract-form-options:identity-cities",
       "contract-form-options:country-calling-codes", "contract-form-options:validity-units",
       "contract-print-settings",
+      "contract-types:enabled",
       ...CONTRACT_TYPES.map(({ id }) => `contract-currency:${id}`),
     ];
     for (const key of settingKeys) {

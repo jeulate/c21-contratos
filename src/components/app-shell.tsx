@@ -32,6 +32,7 @@ const pageName: Record<string, string> = {
   "/empresas": "Oficinas",
   "/perfil": "Mi perfil",
   "/configuracion-contratos": "Configuración de contratos",
+  "/gestion-contratos": "Gestión de contratos",
   "/plantillas": "Plantillas legales",
   "/plantillas/ventas": "Plantilla · Exclusiva de venta",
   "/plantillas/alquiler": "Plantilla · Exclusiva de alquiler",

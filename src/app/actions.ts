@@ -9,6 +9,7 @@ import { COOKIE, signSession, Role } from "@/lib/session";
 import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
+import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
 import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
 import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, getActiveTemplate, getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
 import { getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
@@ -76,6 +77,9 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   if (session.role === "legal") return { error: "El área legal tiene acceso de revisión, no de edición de contratos." };
   const parsed = contractSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!id && !(await getEnabledContractTypeIds()).includes(parsed.data.tipo)) {
+    return { error: "Este tipo de contrato no está habilitado para nuevas creaciones en tu oficina." };
+  }
   const currentContract = id ? await getContract(id) : null;
   const configuredValidityUnits = (await getContractFormOptions()).validityUnits;
   if (!configuredValidityUnits.includes(parsed.data.vigenciaUnidad) && currentContract?.vigenciaUnidad !== parsed.data.vigenciaUnidad) {
@@ -181,6 +185,21 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   redirect(`/contratos/${created.id}`);
   });
 }
+export async function saveEnabledContractTypesAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
+    const selected = fd.getAll("enabledContractTypes").map(String);
+    try {
+      const enabled = await setEnabledContractTypeIds(selected);
+      revalidatePath("/gestion-contratos");
+      revalidatePath("/contratos/nuevo");
+      return { ok: `Se guardaron ${enabled.length} tipos de contrato disponibles para la oficina.` };
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+  });
+}
+
 export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
