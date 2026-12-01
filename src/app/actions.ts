@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSession, isStaff } from "@/lib/auth";
+import { requireSession, requirePlatformAdmin, isStaff, withSessionTenant } from "@/lib/auth";
 import { COOKIE, signSession, Role } from "@/lib/session";
 import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
@@ -22,15 +22,24 @@ import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvi
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
+import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, updateOfficeSubscription } from "@/lib/offices";
 
 export type FormState = { error?: string; ok?: string; revision?: string };
 
 /* ---------- Sesión ---------- */
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await getUser(String(fd.get("username") ?? "").trim());
-  const ok = user?.active && (await checkPassword(user, String(fd.get("password") ?? "")));
+  const username = String(fd.get("username") ?? "").trim();
+  const password = String(fd.get("password") ?? "");
+  let user = await getUser(username);
+  const ok = user?.active && (await checkPassword(user, password));
   if (!user || !ok) return { error: "Usuario o contraseña incorrectos" };
-  (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role }), {
+  await ensureOfficeTenancyInitialized();
+  user = await getUser(username);
+  if (!user?.active) return { error: "Usuario o contraseña incorrectos" };
+  const office = user.officeId ? await getOffice(user.officeId) : null;
+  const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
+  if (!office || (!platformAdmin && !isOfficeAccessActive(office))) return { error: "El acceso de esta oficina está suspendido. Contacta a Administración." };
+  (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -63,6 +72,7 @@ const contractSchema = z.object({
 
 export async function saveContract(id: string | null, _: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession();
+  return withSessionTenant(session, async () => {
   if (session.role === "legal") return { error: "El área legal tiene acceso de revisión, no de edición de contratos." };
   const parsed = contractSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -151,7 +161,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   const newContractId = crypto.randomUUID().slice(0, 8);
   let evidencias;
   try {
-    evidencias = await finalizeStagedContractEvidence(session.username, evidenceSessionId, newContractId, evidenceIds);
+    evidencias = await finalizeStagedContractEvidence(session.officeId!, session.username, evidenceSessionId, newContractId, evidenceIds);
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudieron asociar las imágenes al contrato." };
   }
@@ -165,14 +175,15 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
       { id: newContractId, evidencias },
     );
   } catch {
-    await removeContractEvidenceFiles(newContractId);
+    await removeContractEvidenceFiles(session.officeId!, session.username, newContractId);
     return { error: "No se pudo guardar el contrato. Las imágenes no se asociaron." };
   }
   redirect(`/contratos/${created.id}`);
+  });
 }
-
 export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const allowed = fd.get("allowed") === "true";
   try {
     await setAdvisorCurrencyChangeAllowed(allowed);
@@ -182,10 +193,11 @@ export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: F
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo guardar el permiso." };
   }
+  });
 }
-
 export async function saveContractCurrencyAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const parsed = z.object({
     tipo: z.enum(CONTRACT_TYPES.map((item) => item.id) as [string, ...string[]]),
     moneda: z.string().regex(/^[A-Z]{3}$/),
@@ -200,10 +212,11 @@ export async function saveContractCurrencyAction(_: FormState, fd: FormData): Pr
   revalidatePath("/configuracion-contratos");
   revalidatePath("/contratos/nuevo");
   return { ok: `Divisa ${parsed.data.moneda} guardada para ${CONTRACT_TYPES.find((item) => item.id === parsed.data.tipo)?.label}.` };
+  });
 }
-
 export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const raw = Object.fromEntries(fd);
   const parsed = z.object({
     code: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Usa un código de tres letras, por ejemplo PYG."),
@@ -240,10 +253,11 @@ export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): 
   revalidatePath("/contratos/nuevo");
   revalidatePath("/dashboard");
   return { ok: `${parsed.data.code} guardada correctamente.` };
+  });
 }
-
 export async function saveDashboardExchangeRateAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const parsed = z.object({
     exchangeRate: z.coerce.number().finite().positive("El tipo de cambio debe ser mayor que cero.").max(1_000_000, "El tipo de cambio supera el límite permitido."),
   }).safeParse(Object.fromEntries(fd));
@@ -257,6 +271,7 @@ export async function saveDashboardExchangeRateAction(_: FormState, fd: FormData
   } catch (error) {
     return { error: `No se pudo guardar el tipo de cambio: ${(error as Error).message}` };
   }
+  });
 }
 
 function parseFormOptionList(value: string, label: string) {
@@ -287,9 +302,9 @@ function parseCountryCallingCodes(value: string): CountryCallingCode[] {
   if (new Set(codes).size !== codes.length) throw new Error("No repitas el código ISO de dos letras del país.");
   return options;
 }
-
 export async function saveContractPrintSettingsAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const watermarkMode = String(fd.get("watermarkMode") ?? "");
   if (!["text", "image", "none"].includes(watermarkMode)) return { error: "Selecciona una opción válida de marca de agua." };
 
@@ -316,10 +331,11 @@ export async function saveContractPrintSettingsAction(_: FormState, fd: FormData
   } catch (error) {
     return { error: `No se pudo guardar la configuración de impresión: ${(error as Error).message}` };
   }
+  });
 }
-
 export async function saveContractFormOptionsAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   try {
     const propertyTypes = parseFormOptionList(String(fd.get("propertyTypes") ?? ""), "Tipos de inmueble");
     const identityCities = parseFormOptionList(String(fd.get("identityCities") ?? ""), "Ciudades de expedición");
@@ -335,22 +351,30 @@ export async function saveContractFormOptionsAction(_: FormState, fd: FormData):
   } catch (error) {
     return { error: (error as Error).message };
   }
+  });
 }
 
 /* ---------- Usuarios (solo admin) ---------- */
 export async function createUserAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   const parsed = z
     .object({
       username: z.string().trim().regex(/^[a-z0-9._-]{3,30}$/i, "Usuario: 3-30 caracteres, sin espacios"),
       name: z.string().trim().min(2, "Indica el nombre"),
       role: z.enum(["admin", "administrativo", "legal", "asesor"]),
       password: z.string().min(8, "La contraseña necesita al menos 8 caracteres"),
+      officeId: z.string().optional(),
     })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (session.role === "administrativo" && parsed.data.role === "admin") return { error: "El rol Administrativo no puede crear cuentas de administración." };
+  if (isPlatformAdminUsername(parsed.data.username)) return { error: "Ese usuario está reservado para la administración de plataforma." };
+  const officeId = session.platformAdmin ? parsed.data.officeId : session.officeId;
+  if (!officeId || (session.platformAdmin && !parsed.data.officeId)) return { error: "Selecciona una oficina para el usuario." };
+  const office = await getOffice(officeId);
+  if (!office || !isOfficeAccessActive(office)) return { error: "La oficina está inactiva o su suscripción venció." };
   try {
-    await createUser({ ...parsed.data, role: parsed.data.role as Role });
+    await createUser({ ...parsed.data, officeId, role: parsed.data.role as Role });
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -358,23 +382,103 @@ export async function createUserAction(_: FormState, fd: FormData): Promise<Form
   return { ok: `Usuario ${parsed.data.username} creado` };
 }
 
-export async function toggleUser(username: string, active: boolean) {
-  const s = await requireSession(["admin"]);
-  if (s.username === username) return;
-  await patchUser(username, { active });
-  revalidatePath("/usuarios");
+export async function updateUserAction(username: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
+    const user = await getUser(username);
+    if (!user) return { error: "No se encontró el usuario que intentas editar." };
+    if (user.platformAdmin || isPlatformAdminUsername(user.username)) {
+      return { error: "La cuenta de administrador de plataforma está protegida." };
+    }
+    if (session.role === "administrativo" && user.role === "admin") return { error: "El rol Administrativo no puede modificar cuentas de administración." };
+    if (!session.platformAdmin && user.officeId !== session.officeId) {
+      return { error: "No tienes permiso para editar usuarios de otra oficina." };
+    }
+
+    const parsed = z.object({
+      name: z.string().trim().min(2, "Indica el nombre completo.").max(100, "El nombre no puede superar 100 caracteres."),
+      role: z.enum(["admin", "administrativo", "legal", "asesor"]),
+      officeId: z.string().optional(),
+    }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0].message };
+    if (session.role === "administrativo" && parsed.data.role === "admin") return { error: "El rol Administrativo no puede asignar el rol Administrador." };
+    if (username === session.username && parsed.data.role !== user.role) {
+      return { error: "No puedes cambiar tu propio rol." };
+    }
+
+    const officeId = session.platformAdmin ? parsed.data.officeId : session.officeId;
+    if (!officeId) return { error: "Selecciona una oficina para el usuario." };
+    if (session.platformAdmin && !parsed.data.officeId) return { error: "Selecciona la oficina correspondiente." };
+    const office = await getOffice(officeId);
+    if (!office) return { error: "La oficina seleccionada ya no existe." };
+
+    try {
+      await patchUser(username, { name: parsed.data.name, role: parsed.data.role as Role, officeId }, { allowCrossOffice: session.platformAdmin });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo actualizar el usuario." };
+    }
+
+    revalidatePath("/usuarios");
+    revalidatePath("/", "layout");
+    return { ok: `Datos de ${parsed.data.name} actualizados${session.platformAdmin ? ` para ${office.name}` : ""}.` };
+  });
 }
 
-export async function resetPassword(username: string, fd: FormData) {
-  await requireSession(["admin"]);
-  const password = String(fd.get("password") ?? "");
-  if (password.length >= 8) await patchUser(username, { password });
+export async function createOfficeAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requirePlatformAdmin();
+  const parsed = z.object({ name: z.string().trim().min(3).max(100), subscriptionEndsOn: z.string().optional() })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos de la oficina." };
+  try {
+    const office = await createOffice(parsed.data, session.username);
+    revalidatePath("/empresas");
+    revalidatePath("/usuarios");
+    return { ok: `Se creó ${office.name} y su carpeta privada en Bunny Storage.` };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo crear la oficina." };
+  }
+}
+
+export async function updateOfficeSubscriptionAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requirePlatformAdmin();
+  const parsed = z.object({ status: z.enum(["active", "inactive"]), subscriptionEndsOn: z.string().optional() })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Revisa el estado y la fecha de suscripción." };
+  try {
+    await updateOfficeSubscription(id, parsed.data, session.username);
+    revalidatePath("/empresas");
+    return { ok: "Suscripción y acceso actualizados." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo actualizar la oficina." };
+  }
+}
+
+export async function toggleUser(username: string, active: boolean) {
+  const s = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(s, async () => {
+  if (s.username === username) return;
+  const target = await getUser(username);
+  if (!target || target.platformAdmin || isPlatformAdminUsername(target.username)) return;
+  if (s.role === "administrativo" && target.role === "admin") return;
+  await patchUser(username, { active }, { allowCrossOffice: s.platformAdmin });
   revalidatePath("/usuarios");
+  });
+}
+export async function resetPassword(username: string, fd: FormData) {
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
+  const password = String(fd.get("password") ?? "");
+  const target = await getUser(username);
+  if (!target || target.platformAdmin || isPlatformAdminUsername(target.username) || session.role === "administrativo" && target.role === "admin") return;
+  if (password.length >= 8) await patchUser(username, { password }, { allowCrossOffice: session.platformAdmin });
+  revalidatePath("/usuarios");
+  });
 }
 
 /* ---------- Perfil del asesor ---------- */
 export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["asesor"]);
+  return withSessionTenant(session, async () => {
   const parsed = z
     .object({
       fullName: z.string().trim().min(3, "Indica el nombre legal completo"),
@@ -400,7 +504,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   if (!savedPhotoId || !savedPhotoMimeType) return { error: "Carga una foto de perfil antes de guardar tus datos." };
   if (savedPhotoId && savedPhotoMimeType) {
     try {
-      await readAdvisorProfilePhoto(session.username, savedPhotoId, savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>);
+      await readAdvisorProfilePhoto(session.officeId!, session.username, savedPhotoId, savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>);
     } catch {
       return { error: "No se encontró la foto cargada. Vuelve a seleccionarla antes de guardar." };
     }
@@ -416,10 +520,11 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   revalidatePath("/contratos/nuevo");
   revalidatePath("/", "layout");
   return { ok: "Perfil guardado", revision: crypto.randomUUID() };
+  });
 }
-
 export async function changeContractStateAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const parsed = z.object({
     estado: z.enum(STATES.map((state) => state.id) as [string, ...string[]]),
     comentario: z.string().trim().min(3, "Registra el motivo del cambio"),
@@ -433,10 +538,11 @@ export async function changeContractStateAction(id: string, _: FormState, fd: Fo
   revalidatePath("/contratos");
   revalidatePath(`/contratos/${id}`);
   return { ok: "Estado actualizado y registrado en el historial" };
+  });
 }
-
 export async function saveSignedContractEvidenceAction(id: string, fd: FormData): Promise<FormState> {
   const session = await requireSession(["asesor"]);
+  return withSessionTenant(session, async () => {
   const contract = await getContract(id);
   if (!contract || contract.asesor !== session.username) return { error: "No se encontró el contrato o no tienes acceso para actualizarlo." };
   if (contract.estado !== "firmado") return { error: "Solo puedes adjuntar fotografías cuando el contrato está firmado." };
@@ -465,25 +571,27 @@ export async function saveSignedContractEvidenceAction(id: string, fd: FormData)
 
   let evidences;
   try {
-    evidences = await finalizeStagedContractEvidence(session.username, sessionId, id, evidenceIds, { minImages: 1, maxImages: MAX_CONTRACT_EVIDENCE_IMAGES, signed: true });
+    evidences = await finalizeStagedContractEvidence(session.officeId!, session.username, sessionId, id, evidenceIds, { minImages: 1, maxImages: MAX_CONTRACT_EVIDENCE_IMAGES, signed: true });
     await submitSignedContractEvidence(id, evidences, session.username, session.name);
   } catch (error) {
-    if (evidences) await Promise.all(evidences.map((evidence) => deleteSignedContractEvidenceFile(id, evidence).catch(() => undefined)));
+    if (evidences) await Promise.all(evidences.map((evidence) => deleteSignedContractEvidenceFile(session.officeId!, session.username, id, evidence).catch(() => undefined)));
     return { error: error instanceof Error ? error.message : "No se pudieron guardar las fotografías firmadas." };
   }
   revalidatePath(`/contratos/${id}`);
   revalidatePath("/contratos");
   return { ok: "Las fotografías quedaron guardadas y la carga se bloqueó hasta la revisión de Legal o Administración." };
+  });
 }
-
 export async function markSignedContractNotificationReadAction(id: string) {
   const session = await requireSession(["asesor"]);
+  return withSessionTenant(session, async () => {
   await markSignedContractNotificationAsRead(id, session.username);
   revalidatePath("/contratos");
+  });
 }
-
 export async function uploadContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const type = String(fd.get("tipo") ?? "");
   const sourceId = String(fd.get("versionOrigen") ?? "").trim();
   const sourceVersion = sourceId ? await getTemplateVersion(sourceId) : null;
@@ -541,10 +649,11 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
   } catch (error) {
     return { error: `No se pudo leer la plantilla Word: ${(error as Error).message}` };
   }
+  });
 }
-
 export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const tipo = String(fd.get("tipo") ?? "");
   const sourceId = String(fd.get("versionOrigen") ?? "").trim();
   const sourceVersion = sourceId ? await getTemplateVersion(sourceId) : null;
@@ -619,10 +728,11 @@ export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData)
   } catch (error) {
     return { error: (error as Error).message };
   }
+  });
 }
-
 export async function activateContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const id = String(fd.get("id") ?? "");
   if (!id) return { error: "No se indicó la versión que se activará." };
   try {
@@ -633,10 +743,11 @@ export async function activateContractTemplateAction(_: FormState, fd: FormData)
   } catch (error) {
     return { error: (error as Error).message };
   }
+  });
 }
-
 export async function deleteContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const id = String(fd.get("id") ?? "").trim();
   if (!id) return { error: "No se indicó la versión que se eliminará." };
   try {
@@ -657,4 +768,5 @@ export async function deleteContractTemplateAction(_: FormState, fd: FormData): 
   } catch (error) {
     return { error: (error as Error).message };
   }
+  });
 }

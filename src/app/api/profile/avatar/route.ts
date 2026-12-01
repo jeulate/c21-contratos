@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
   const id = crypto.randomUUID();
   try {
-    await saveAdvisorProfilePhoto(session.username, id, file.type as PhotoMimeType, bytes);
+    await saveAdvisorProfilePhoto(session.officeId!, session.username, id, file.type as PhotoMimeType, bytes);
     return NextResponse.json({ id }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return new NextResponse(error instanceof Error ? error.message : "No se pudo guardar la foto.", { status: 500 });
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
     return new NextResponse("Foto no encontrada", { status: 404 });
   }
   try {
-    const bytes = await readAdvisorProfilePhoto(session.username, profile.photoId, profile.photoMimeType);
+    const bytes = await readAdvisorProfilePhoto(session.officeId!, session.username, profile.photoId, profile.photoMimeType);
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": profile.photoMimeType,

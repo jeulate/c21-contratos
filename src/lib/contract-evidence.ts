@@ -23,6 +23,7 @@ const safeSegment = (value: string) => /^[a-zA-Z0-9._-]{1,80}$/.test(value) && !
 const extensionFor = (mimeType: ContractEvidence["mimeType"]) => ({ "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" })[mimeType];
 const supportedMimeTypes: ContractEvidence["mimeType"][] = ["image/webp", "image/jpeg", "image/png"];
 const MAX_ADVISOR_PHOTO_BYTES = 1024 * 1024;
+const defaultOfficeId = "oficina-rita-quiroga";
 
 const bunnyRegions: Record<string, string> = {
   de: "storage.bunnycdn.com",
@@ -118,19 +119,30 @@ export function isEvidenceIdentifier(value: string) {
   return /^[a-f0-9-]{36}$/i.test(value);
 }
 
-function userStagingDirectory(username: string, sessionId: string) {
-  if (!safeSegment(username) || !isEvidenceIdentifier(sessionId)) throw new Error("Identificador de carga inválido.");
-  return path.join(evidenceRoot(), "staging", username, sessionId);
+function userStagingDirectory(officeId: string, username: string, sessionId: string) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !isEvidenceIdentifier(sessionId)) throw new Error("Identificador de carga inválido.");
+  return path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "staging", sessionId);
 }
 
-function userStagingKey(username: string, sessionId: string) {
-  if (!safeSegment(username) || !isEvidenceIdentifier(sessionId)) throw new Error("Identificador de carga inválido.");
-  return `staging/${username}/${sessionId}`;
+function userStagingKey(officeId: string, username: string, sessionId: string) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !isEvidenceIdentifier(sessionId)) throw new Error("Identificador de carga inválido.");
+  return `offices/${officeId}/advisors/${username.toLowerCase()}/staging/${sessionId}`;
 }
 
-function contractKey(contractId: string) {
-  if (!safeSegment(contractId)) throw new Error("Identificador de contrato inválido.");
-  return `contracts/${contractId}`;
+function contractKey(officeId: string, username: string, contractId: string) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId)) throw new Error("Identificador de contrato inválido.");
+  return `offices/${officeId}/advisors/${username.toLowerCase()}/contracts/${contractId}`;
+}
+
+export async function createOfficeStorageFolder(office: { id: string; name: string; storagePrefix: string }) {
+  if (!safeSegment(office.id) || office.storagePrefix !== `offices/${office.id}`) throw new Error("La carpeta asignada a la oficina no es válida.");
+  const marker = Buffer.from(JSON.stringify({ officeId: office.id, name: office.name }));
+  if (storageMode() === "bunny") {
+    await bunnyPut(`${office.storagePrefix}/.office.json`, marker);
+    return;
+  }
+  await mkdir(path.join(evidenceRoot(), "offices", office.id), { recursive: true, mode: 0o700 });
+  await writeFile(path.join(evidenceRoot(), "offices", office.id, ".office.json"), marker, { mode: 0o600 });
 }
 
 function manifestFromJSON(contents: string, id: string): StagedEvidenceManifest {
@@ -147,6 +159,7 @@ function manifestFromJSON(contents: string, id: string): StagedEvidenceManifest 
 }
 
 export async function saveStagedContractEvidence(
+  officeId: string,
   username: string,
   sessionId: string,
   id: string,
@@ -158,7 +171,7 @@ export async function saveStagedContractEvidence(
   if (!supportedMimeTypes.includes(mimeType)) throw new Error("El formato de imagen no es válido.");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES) throw new Error("La imagen comprimida debe pesar como máximo 1 MB.");
 
-  await cleanupExpiredStaging(username);
+  await cleanupExpiredStaging(officeId, username);
   const manifest: StagedEvidenceManifest = {
     id,
     fileName: path.basename(fileName).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 140) || `respaldo.${extensionFor(mimeType)}`,
@@ -169,7 +182,7 @@ export async function saveStagedContractEvidence(
   const extension = extensionFor(mimeType);
 
   if (storageMode() === "bunny") {
-    const base = `${userStagingKey(username, sessionId)}/${id}`;
+    const base = `${userStagingKey(officeId, username, sessionId)}/${id}`;
     await bunnyPut(`${base}.${extension}`, bytes);
     try {
       await bunnyPut(`${base}.json`, Buffer.from(JSON.stringify(manifest)));
@@ -180,7 +193,7 @@ export async function saveStagedContractEvidence(
     return manifest;
   }
 
-  const directory = userStagingDirectory(username, sessionId);
+  const directory = userStagingDirectory(officeId, username, sessionId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const base = path.join(directory, id);
   await writeFile(`${base}.${extension}`, bytes, { flag: "wx", mode: 0o600 });
@@ -193,18 +206,19 @@ export async function saveStagedContractEvidence(
   return manifest;
 }
 
-export async function deleteStagedContractEvidence(username: string, sessionId: string, id: string) {
+export async function deleteStagedContractEvidence(officeId: string, username: string, sessionId: string, id: string) {
   if (!isEvidenceIdentifier(id)) return;
   if (storageMode() === "bunny") {
-    const base = `${userStagingKey(username, sessionId)}/${id}`;
+    const base = `${userStagingKey(officeId, username, sessionId)}/${id}`;
     await Promise.all(["webp", "jpg", "png", "json"].map((extension) => bunnyDelete(`${base}.${extension}`, true)));
     return;
   }
-  const directory = userStagingDirectory(username, sessionId);
+  const directory = userStagingDirectory(officeId, username, sessionId);
   await Promise.all(["webp", "jpg", "png", "json"].map((extension) => rm(path.join(directory, `${id}.${extension}`), { force: true })));
 }
 
 export async function finalizeStagedContractEvidence(
+  officeId: string,
   username: string,
   sessionId: string,
   contractId: string,
@@ -213,7 +227,7 @@ export async function finalizeStagedContractEvidence(
 ): Promise<ContractEvidence[]> {
   const minImages = options?.minImages ?? MIN_CONTRACT_EVIDENCE_IMAGES;
   const maxImages = options?.maxImages ?? MAX_CONTRACT_EVIDENCE_IMAGES;
-  if (!safeSegment(contractId) || evidenceIds.length < minImages || evidenceIds.length > maxImages) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || evidenceIds.length < minImages || evidenceIds.length > maxImages) {
     throw new Error(`Adjunta entre ${minImages} y ${maxImages} imágenes de respaldo.`);
   }
   if (new Set(evidenceIds).size !== evidenceIds.length || evidenceIds.some((id) => !isEvidenceIdentifier(id))) {
@@ -221,8 +235,8 @@ export async function finalizeStagedContractEvidence(
   }
 
   const mode = storageMode();
-  const staged = userStagingKey(username, sessionId);
-  const final = contractKey(contractId);
+  const staged = userStagingKey(officeId, username, sessionId);
+  const final = contractKey(officeId, username, contractId);
   const manifests = await Promise.all(evidenceIds.map(async (id) => {
     let manifestContents: string;
     if (mode === "bunny") {
@@ -243,7 +257,7 @@ export async function finalizeStagedContractEvidence(
       return { manifest, extension, bytes };
     }
 
-    const directory = userStagingDirectory(username, sessionId);
+    const directory = userStagingDirectory(officeId, username, sessionId);
     try {
       manifestContents = await readFile(path.join(directory, `${id}.json`), "utf8");
     } catch (error) {
@@ -280,12 +294,12 @@ export async function finalizeStagedContractEvidence(
     return manifests.map(({ manifest }) => manifest);
   }
 
-  const finalDirectory = path.join(evidenceRoot(), "contracts", contractId);
+  const finalDirectory = path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId);
   await mkdir(finalDirectory, { recursive: true, mode: 0o700 });
   const destinations = manifests.map(({ manifest, extension }) => path.join(finalDirectory, `${manifest.id}${options?.signed ? "-signed" : ""}.${extension}`));
   try {
     await Promise.all(manifests.map(({ sourcePath }, index) => copyFile(sourcePath!, destinations[index])));
-    await rm(userStagingDirectory(username, sessionId), { recursive: true, force: true });
+    await rm(userStagingDirectory(officeId, username, sessionId), { recursive: true, force: true });
   } catch (error) {
     await Promise.all(destinations.map((filePath) => rm(filePath, { force: true })));
     throw error;
@@ -293,58 +307,78 @@ export async function finalizeStagedContractEvidence(
   return manifests.map(({ manifest }) => manifest);
 }
 
-export async function removeContractEvidenceFiles(contractId: string) {
-  if (!safeSegment(contractId)) return;
+export async function removeContractEvidenceFiles(officeId: string, username: string, contractId: string) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId)) return;
   if (storageMode() === "bunny") {
-    await bunnyDelete(contractKey(contractId), true);
+    await bunnyDelete(contractKey(officeId, username, contractId), true);
     return;
   }
-  await rm(path.join(evidenceRoot(), "contracts", contractId), { recursive: true, force: true });
+  await rm(path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId), { recursive: true, force: true });
 }
 
-export async function saveSignedContractEvidenceFile(contractId: string, evidence: ContractEvidence, bytes: Buffer) {
-  if (!safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) throw new Error("Identificador de archivo inválido.");
+export async function saveSignedContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence, bytes: Buffer) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) throw new Error("Identificador de archivo inválido.");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES || bytes.byteLength !== evidence.size) throw new Error("La imagen supera el tamaño permitido o no coincide con los datos declarados.");
-  const key = `${contractKey(contractId)}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`;
+  const key = `${contractKey(officeId, username, contractId)}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`;
   if (storageMode() === "bunny") {
     await bunnyPut(key, bytes);
     return;
   }
-  const directory = path.join(evidenceRoot(), "contracts", contractId);
+  const directory = path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(path.join(directory, `${evidence.id}-signed.${extensionFor(evidence.mimeType)}`), bytes, { flag: "wx", mode: 0o600 });
 }
 
-export async function deleteSignedContractEvidenceFile(contractId: string, evidence: ContractEvidence) {
-  if (!safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) return;
-  const key = `${contractKey(contractId)}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`;
+export async function deleteSignedContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) return;
+  const key = `${contractKey(officeId, username, contractId)}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`;
   if (storageMode() === "bunny") {
     await bunnyDelete(key, true);
+    if (officeId === defaultOfficeId) await bunnyDelete(`contracts/${contractId}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`, true);
     return;
   }
-  await rm(path.join(evidenceRoot(), "contracts", contractId, `${evidence.id}-signed.${extensionFor(evidence.mimeType)}`), { force: true });
+  await rm(path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId, `${evidence.id}-signed.${extensionFor(evidence.mimeType)}`), { force: true });
+  if (officeId === defaultOfficeId) await rm(path.join(evidenceRoot(), "contracts", contractId, `${evidence.id}-signed.${extensionFor(evidence.mimeType)}`), { force: true });
 }
 
-export async function readContractEvidenceFile(contractId: string, evidence: ContractEvidence, signed = false) {
-  if (!safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) throw new Error("Identificador de archivo inválido.");
+export async function readContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence, signed = false) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) throw new Error("Identificador de archivo inválido.");
   const fileName = `${evidence.id}${signed ? "-signed" : ""}.${extensionFor(evidence.mimeType)}`;
-  const key = `${contractKey(contractId)}/${fileName}`;
-  if (storageMode() === "bunny") return bunnyRead(key);
-  return readFile(path.join(evidenceRoot(), "contracts", contractId, fileName));
+  const key = `${contractKey(officeId, username, contractId)}/${fileName}`;
+  if (storageMode() === "bunny") {
+    try {
+      return await bunnyRead(key);
+    } catch (error) {
+      if (officeId !== defaultOfficeId) throw error;
+      const legacyBytes = await bunnyRead(`contracts/${contractId}/${fileName}`);
+      await bunnyPut(key, legacyBytes).catch(() => undefined);
+      return legacyBytes;
+    }
+  }
+  try {
+    return await readFile(path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId, fileName));
+  } catch (error) {
+    if (officeId !== defaultOfficeId) throw error;
+    const legacyBytes = await readFile(path.join(evidenceRoot(), "contracts", contractId, fileName));
+    const migratedPath = path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId, fileName);
+    await mkdir(path.dirname(migratedPath), { recursive: true, mode: 0o700 });
+    await writeFile(migratedPath, legacyBytes, { flag: "wx", mode: 0o600 }).catch(() => undefined);
+    return legacyBytes;
+  }
 }
 
-function advisorPhotoKey(username: string, id: string, mimeType: ContractEvidence["mimeType"]) {
-  if (!safeSegment(username) || !isEvidenceIdentifier(id) || !supportedMimeTypes.includes(mimeType)) {
+function advisorPhotoKey(officeId: string, username: string, id: string, mimeType: ContractEvidence["mimeType"]) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !isEvidenceIdentifier(id) || !supportedMimeTypes.includes(mimeType)) {
     throw new Error("Identificador de foto de perfil inválido.");
   }
-  return `advisors/${username.toLowerCase()}/${id}.${extensionFor(mimeType)}`;
+  return `offices/${officeId}/advisors/${username.toLowerCase()}/profile/${id}.${extensionFor(mimeType)}`;
 }
 
-export async function saveAdvisorProfilePhoto(username: string, id: string, mimeType: ContractEvidence["mimeType"], bytes: Buffer) {
+export async function saveAdvisorProfilePhoto(officeId: string, username: string, id: string, mimeType: ContractEvidence["mimeType"], bytes: Buffer) {
   if (!supportedMimeTypes.includes(mimeType) || bytes.byteLength === 0 || bytes.byteLength > MAX_ADVISOR_PHOTO_BYTES) {
     throw new Error("La foto debe ser JPG, PNG o WebP y pesar como máximo 1 MB.");
   }
-  const key = advisorPhotoKey(username, id, mimeType);
+  const key = advisorPhotoKey(officeId, username, id, mimeType);
   if (storageMode() === "bunny") {
     await bunnyPut(key, bytes);
     return;
@@ -354,27 +388,44 @@ export async function saveAdvisorProfilePhoto(username: string, id: string, mime
   await writeFile(filePath, bytes, { flag: "wx", mode: 0o600 });
 }
 
-export async function readAdvisorProfilePhoto(username: string, id: string, mimeType: ContractEvidence["mimeType"]) {
-  const key = advisorPhotoKey(username, id, mimeType);
-  if (storageMode() === "bunny") return bunnyRead(key);
-  return readFile(path.join(evidenceRoot(), ...key.split("/")));
+export async function readAdvisorProfilePhoto(officeId: string, username: string, id: string, mimeType: ContractEvidence["mimeType"]) {
+  const key = advisorPhotoKey(officeId, username, id, mimeType);
+  if (storageMode() === "bunny") {
+    try { return await bunnyRead(key); }
+    catch (error) {
+      if (officeId !== defaultOfficeId) throw error;
+      const legacyBytes = await bunnyRead(`advisors/${username.toLowerCase()}/${id}.${extensionFor(mimeType)}`);
+      await bunnyPut(key, legacyBytes).catch(() => undefined);
+      return legacyBytes;
+    }
+  }
+  try { return await readFile(path.join(evidenceRoot(), ...key.split("/"))); }
+  catch (error) {
+    if (officeId !== defaultOfficeId) throw error;
+    const legacyBytes = await readFile(path.join(evidenceRoot(), "advisors", username.toLowerCase(), `${id}.${extensionFor(mimeType)}`));
+    const migratedPath = path.join(evidenceRoot(), ...key.split("/"));
+    await mkdir(path.dirname(migratedPath), { recursive: true, mode: 0o700 });
+    await writeFile(migratedPath, legacyBytes, { flag: "wx", mode: 0o600 }).catch(() => undefined);
+    return legacyBytes;
+  }
 }
 
-async function cleanupExpiredStaging(username: string) {
-  if (!safeSegment(username)) return;
+async function cleanupExpiredStaging(officeId: string, username: string) {
+  if (!safeSegment(officeId) || !safeSegment(username)) return;
   const expireBefore = Date.now() - 24 * 60 * 60 * 1000;
   if (storageMode() === "bunny") {
     try {
-      const sessions = await bunnyList(`staging/${username}`);
+      const stagingKey = `offices/${officeId}/advisors/${username.toLowerCase()}/staging`;
+      const sessions = await bunnyList(stagingKey);
       await Promise.all(sessions.filter((entry) => entry.IsDirectory && entry.ObjectName && isEvidenceIdentifier(entry.ObjectName) && entry.LastChanged && new Date(entry.LastChanged).getTime() < expireBefore).map((entry) =>
-        bunnyDelete(`staging/${username}/${entry.ObjectName}`, true).catch(() => undefined)));
+        bunnyDelete(`${stagingKey}/${entry.ObjectName}`, true).catch(() => undefined)));
     } catch {
       // Cleanup is opportunistic and should never block a valid image upload.
     }
     return;
   }
 
-  const userDirectory = path.join(evidenceRoot(), "staging", username);
+  const userDirectory = path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "staging");
   let sessions: string[];
   try {
     sessions = await readdir(userDirectory);

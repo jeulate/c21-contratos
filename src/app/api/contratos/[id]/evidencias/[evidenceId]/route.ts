@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession, isStaff } from "@/lib/auth";
+import { withSessionTenant } from "@/lib/auth";
 import { getContract } from "@/lib/contracts";
 import { readContractEvidenceFile } from "@/lib/contract-evidence";
 
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_: Request, { params }: { params: Promise<{ id: string; evidenceId: string }> }) {
   const session = await getSession();
   if (!session) return new NextResponse("No autorizado", { status: 401 });
+  return withSessionTenant(session, async () => {
 
   const { id, evidenceId } = await params;
   const contract = await getContract(id);
@@ -18,7 +20,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!evidence) return new NextResponse("Imagen no encontrada", { status: 404 });
 
   try {
-    const file = await readContractEvidenceFile(contract.id, evidence, Boolean(signedEvidence));
+    const file = await readContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, contract.id, evidence, Boolean(signedEvidence));
     return new NextResponse(new Uint8Array(file), {
       headers: {
         "Content-Type": evidence.mimeType,
@@ -31,4 +33,5 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   } catch {
     return new NextResponse("No se pudo leer la imagen adjunta.", { status: 404 });
   }
+  });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession, isStaff } from "@/lib/auth";
+import { withSessionTenant } from "@/lib/auth";
 import { getContract } from "@/lib/contracts";
 import { getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
 import { renderContractDocx } from "@/lib/contract-document";
@@ -68,6 +69,7 @@ function wordHeaderLogos(contentBase64: string): string[] {
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) return new NextResponse("No autorizado", { status: 401 });
+  return withSessionTenant(session, async () => {
   const { id } = await params;
   const contract = await getContract(id);
   if (!contract || (!isStaff(session) && contract.asesor !== session.username)) return new NextResponse("Contrato no encontrado", { status: 404 });
@@ -116,4 +118,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     console.error("Error generando contrato Word:", error);
     return new NextResponse("No se pudo generar el documento. Revisa que los marcadores de la plantilla sean válidos.", { status: 422 });
   }
+  });
 }

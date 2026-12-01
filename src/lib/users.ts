@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { redis } from "./redis";
+import { getTenantContext, redis } from "./redis";
 import type { Role } from "./session";
 
 export type User = {
@@ -9,6 +9,8 @@ export type User = {
   active: boolean;
   passwordHash: string;
   createdAt: string;
+  officeId?: string;
+  platformAdmin?: boolean;
   advisorProfile?: AdvisorProfile;
 };
 
@@ -27,16 +29,25 @@ export type AdvisorProfile = {
 
 const key = (u: string) => `user:${u.toLowerCase()}`;
 
-export const getUser = (username: string) => redis.get<User>(key(username));
+export const getUser = (username: string) => redis.global.get<User>(key(username));
 
 export async function listUsers(): Promise<User[]> {
-  const names = await redis.smembers("users:all");
+  const officeId = getTenantContext();
+  if (!officeId) throw new Error("No hay una oficina activa para consultar usuarios.");
+  const names = await redis.global.smembers("users:all");
   if (!names.length) return [];
-  const users = await redis.mget<(User | null)[]>(...names.map(key));
-  return users.filter((u): u is User => !!u).sort((a, b) => a.name.localeCompare(b.name));
+  const users = await redis.global.mget<(User | null)[]>(...names.map(key));
+  return users.filter((u): u is User => Boolean(u && u.officeId === officeId)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function createUser(input: { username: string; name: string; role: Role; password: string }) {
+export async function listAllUsers(): Promise<User[]> {
+  const usernames = await redis.global.smembers("users:all");
+  if (!usernames.length) return [];
+  const users = await redis.global.mget<(User | null)[]>(...usernames.map(key));
+  return users.filter((user): user is User => Boolean(user)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function createUser(input: { username: string; name: string; role: Role; password: string; officeId: string }) {
   const username = input.username.toLowerCase();
   if (await getUser(username)) throw new Error("Ese usuario ya existe");
   const user: User = {
@@ -46,19 +57,23 @@ export async function createUser(input: { username: string; name: string; role: 
     active: true,
     passwordHash: await bcrypt.hash(input.password, 10),
     createdAt: new Date().toISOString(),
+    officeId: input.officeId,
   };
-  await redis.set(key(username), user);
-  await redis.sadd("users:all", username);
+  await redis.global.set(key(username), user);
+  await redis.global.sadd("users:all", username);
 }
 
 export async function patchUser(
   username: string,
-  patch: Partial<Pick<User, "active" | "role" | "advisorProfile">> & { password?: string },
+  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId">> & { password?: string },
+  options: { allowCrossOffice?: boolean } = {},
 ) {
   const u = await getUser(username);
   if (!u) throw new Error("Usuario no encontrado");
+  const officeId = getTenantContext();
+  if (!options.allowCrossOffice && (!officeId || u.officeId !== officeId)) throw new Error("No tienes permiso para modificar este usuario.");
   const { password, ...rest } = patch;
-  await redis.set(key(username), {
+  await redis.global.set(key(username), {
     ...u,
     ...rest,
     ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),

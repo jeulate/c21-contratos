@@ -29,6 +29,7 @@ const pageName: Record<string, string> = {
   "/contratos": "Contratos",
   "/contratos/nuevo": "Nuevo contrato",
   "/usuarios": "Usuarios",
+  "/empresas": "Oficinas",
   "/perfil": "Mi perfil",
   "/configuracion-contratos": "Configuración de contratos",
   "/plantillas": "Plantillas legales",
@@ -45,7 +46,7 @@ export function AppShell({
   logoutAction,
 }: {
   children: React.ReactNode;
-  user: { name: string; username: string; role: Role; avatarUrl?: string };
+  user: { name: string; username: string; role: Role; officeName?: string; platformAdmin?: boolean; avatarUrl?: string };
   links: AppLink[];
   logoutAction: () => Promise<void>;
 }) {
@@ -63,7 +64,7 @@ export function AppShell({
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gold-500 text-sm font-bold tracking-tight text-white shadow-sm">C21</span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-ink dark:text-white">Contratos</p>
-            <p className="text-xs text-ink-mute dark:text-carbon-400">Gestión de contratos</p>
+            <p className="truncate text-xs text-ink-mute dark:text-carbon-400">{user.officeName ?? "Gestión de contratos"}</p>
           </div>
           <button onClick={() => setMobileOpen(false)} className="ml-auto rounded-lg p-2 text-ink-mute hover:bg-stone-100 dark:hover:bg-carbon-800 lg:hidden" aria-label="Cerrar menú">
             <span className="text-xl leading-none">×</span>
@@ -105,7 +106,7 @@ export function AppShell({
             <span className="hidden h-8 w-px bg-stone-200 sm:block dark:bg-carbon-700" />
             <div className="hidden text-right sm:block">
               <p className="max-w-40 truncate text-sm font-semibold text-ink dark:text-white">{user.name}</p>
-              <p className="text-xs text-ink-mute dark:text-carbon-400">{roleName[user.role]}</p>
+              <p className="max-w-48 truncate text-xs text-ink-mute dark:text-carbon-400">{user.platformAdmin ? "Administrador de plataforma" : `${roleName[user.role]} · ${user.officeName ?? ""}`}</p>
             </div>
             <div className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-gold-200 bg-gold-50 text-xs font-bold text-gold-700 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-gold-300" aria-label={`Usuario ${user.name}`}>
               {user.avatarUrl ? <Image src={user.avatarUrl} alt={`Foto de ${user.name}`} fill sizes="40px" unoptimized className="object-cover" /> : initials || "C21"}

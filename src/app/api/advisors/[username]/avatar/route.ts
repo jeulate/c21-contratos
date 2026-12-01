@@ -12,11 +12,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ use
   }
   const { username } = await params;
   const user = await getUser(username);
+  if (user?.officeId !== session.officeId) return new NextResponse("Foto no encontrada", { status: 404 });
   const profile = user?.role === "asesor" ? user.advisorProfile : undefined;
   if (!user || user.role !== "asesor" || !profile?.photoId || !profile.photoMimeType) return new NextResponse("Foto no encontrada", { status: 404 });
 
   try {
-    const bytes = await readAdvisorProfilePhoto(user.username, profile.photoId, profile.photoMimeType);
+    const bytes = await readAdvisorProfilePhoto(user.officeId!, user.username, profile.photoId, profile.photoMimeType);
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": profile.photoMimeType,

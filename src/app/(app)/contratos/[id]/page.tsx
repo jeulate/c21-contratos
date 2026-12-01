@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireSession, isStaff } from "@/lib/auth";
+import { requireSession, isStaff, withSessionTenant } from "@/lib/auth";
 import { allowedContractTransitions, getContract, isSignedEvidenceSubmissionLocked } from "@/lib/contracts";
 import { ContractForm } from "@/components/contract-form";
 import { StateBadge } from "@/components/badge";
@@ -13,6 +13,7 @@ import { getCurrencyCatalog } from "@/lib/contract-currencies";
 
 export default async function ContratoPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireSession();
+  return withSessionTenant(s, async () => {
   const staff = isStaff(s);
   const { id } = await params;
   const c = await getContract(id);
@@ -106,4 +107,5 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
       </section>
     </div>
   );
+  });
 }

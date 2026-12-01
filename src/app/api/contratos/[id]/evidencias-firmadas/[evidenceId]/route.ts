@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { withSessionTenant } from "@/lib/auth";
 import { getContract, requestSignedEvidenceReplacement } from "@/lib/contracts";
 import { deleteSignedContractEvidenceFile, readContractEvidenceFile, saveSignedContractEvidenceFile } from "@/lib/contract-evidence";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export async function DELETE(_: Request, { params }: { params: Promise<{ id: string; evidenceId: string }> }) {
   const session = await getSession();
   if (!session) return new NextResponse("No autorizado.", { status: 401 });
+  return withSessionTenant(session, async () => {
   if (session.role !== "admin" && session.role !== "legal") return new NextResponse("Solo Legal o Administración puede solicitar el reemplazo de una fotografía.", { status: 403 });
 
   const { id, evidenceId } = await params;
@@ -19,8 +21,8 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
 
   let bytes: Buffer;
   try {
-    bytes = await readContractEvidenceFile(id, evidence, true);
-    await deleteSignedContractEvidenceFile(id, evidence);
+    bytes = await readContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, id, evidence, true);
+    await deleteSignedContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, id, evidence);
   } catch {
     return new NextResponse("No se pudo retirar la fotografía del almacenamiento.", { status: 500 });
   }
@@ -28,11 +30,12 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   try {
     await requestSignedEvidenceReplacement(id, evidenceId, session.username);
   } catch (error) {
-    await saveSignedContractEvidenceFile(id, evidence, bytes).catch(() => undefined);
+    await saveSignedContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, id, evidence, bytes).catch(() => undefined);
     return new NextResponse(error instanceof Error ? error.message : "No se pudo registrar la solicitud de reemplazo.", { status: 500 });
   }
 
   revalidatePath(`/contratos/${id}`);
   revalidatePath("/contratos");
   return NextResponse.json({ ok: "La fotografía se retiró y se notificó al asesor para que la reemplace." }, { headers: { "Cache-Control": "no-store" } });
+  });
 }

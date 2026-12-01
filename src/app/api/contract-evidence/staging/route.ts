@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!isSupportedImage(bytes, file.type)) return new NextResponse("El archivo no coincide con el formato de imagen indicado.", { status: 415 });
   try {
-    const evidence = await saveStagedContractEvidence(access.session.username, sessionId, id, file.name, file.type as "image/webp" | "image/jpeg" | "image/png", bytes);
+    const evidence = await saveStagedContractEvidence(access.session.officeId!, access.session.username, sessionId, id, file.name, file.type as "image/webp" | "image/jpeg" | "image/png", bytes);
     return NextResponse.json(evidence, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return new NextResponse(error instanceof Error ? error.message : "No se pudo guardar la imagen.", { status: 500 });
@@ -47,6 +47,6 @@ export async function DELETE(request: Request) {
   const sessionId = url.searchParams.get("sessionId") ?? "";
   const id = url.searchParams.get("id") ?? "";
   if (!isEvidenceIdentifier(sessionId) || !isEvidenceIdentifier(id)) return new NextResponse("La imagen indicada no es válida.", { status: 400 });
-  await deleteStagedContractEvidence(access.session.username, sessionId, id);
+  await deleteStagedContractEvidence(access.session.officeId!, access.session.username, sessionId, id);
   return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }

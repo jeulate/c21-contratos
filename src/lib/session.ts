@@ -2,7 +2,7 @@
 import { SignJWT, jwtVerify } from "jose";
 
 export type Role = "admin" | "administrativo" | "legal" | "asesor";
-export type Session = { username: string; name: string; role: Role };
+export type Session = { username: string; name: string; role: Role; officeId?: string; platformAdmin?: boolean };
 export const COOKIE = "session";
 
 function key() {
@@ -22,7 +22,13 @@ export async function verifySession(token?: string): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
-    return { username: payload.username as string, name: payload.name as string, role: payload.role as Role };
+    return {
+      username: payload.username as string,
+      name: payload.name as string,
+      role: payload.role as Role,
+      ...(typeof payload.officeId === "string" ? { officeId: payload.officeId } : {}),
+      ...(payload.platformAdmin === true ? { platformAdmin: true } : {}),
+    };
   } catch {
     return null;
   }

@@ -1,10 +1,11 @@
-import { requireSession } from "@/lib/auth";
+import { requireSession, withSessionTenant } from "@/lib/auth";
 import { getUser } from "@/lib/users";
 import { AdvisorProfileForm } from "@/components/advisor-profile-form";
 import { getContractFormOptions } from "@/lib/contract-form-options";
 
 export default async function PerfilPage() {
   const session = await requireSession(["asesor"]);
+  return withSessionTenant(session, async () => {
   const user = await getUser(session.username);
   const formOptions = await getContractFormOptions();
   return (
@@ -18,4 +19,5 @@ export default async function PerfilPage() {
       <AdvisorProfileForm profile={user?.advisorProfile} identityCities={formOptions.identityCities} />
     </div>
   );
+  });
 }

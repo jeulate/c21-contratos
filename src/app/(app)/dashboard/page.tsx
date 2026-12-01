@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { requireSession } from "@/lib/auth";
+import { requireSession, withSessionTenant } from "@/lib/auth";
 import { listContracts, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
@@ -164,6 +164,7 @@ function AdvisorAvatar({ src, name }: { src?: string; name: string }) {
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string }> }) {
   const session = await requireSession(["admin", "administrativo", "legal"]);
+  return withSessionTenant(session, async () => {
   const query = await searchParams;
   const today = boliviaDate(new Date());
   const currentMonth = `${today.slice(0, 7)}-01`;
@@ -293,4 +294,5 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </section>
     </div>
   );
+  });
 }

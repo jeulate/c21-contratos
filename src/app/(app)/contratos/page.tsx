@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireSession, isStaff } from "@/lib/auth";
+import { requireSession, isStaff, withSessionTenant } from "@/lib/auth";
 import { listContracts, listReadSignedContractNotifications } from "@/lib/contracts";
 import { CONTRACT_TYPES, STATES, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
@@ -8,6 +8,7 @@ import { AdvisorSignedContractNotifications } from "@/components/advisor-signed-
 
 export default async function ContratosPage({ searchParams }: { searchParams: Promise<{ q?: string; tipo?: string; estado?: string }> }) {
   const s = await requireSession();
+  return withSessionTenant(s, async () => {
   const filters = await searchParams;
   const staff = isStaff(s);
   const all = await listContracts(staff ? undefined : { asesor: s.username });
@@ -108,4 +109,5 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
       </section>
     </div>
   );
+  });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession, isStaff } from "@/lib/auth";
+import { withSessionTenant } from "@/lib/auth";
 import { listContracts } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 
@@ -10,6 +11,7 @@ const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 export async function GET() {
   const s = await getSession();
   if (!s || !isStaff(s)) return new NextResponse("No autorizado", { status: 403 });
+  return withSessionTenant(s, async () => {
 
   const rows = await listContracts();
   const head = ["Código", "Tipo", "Estado", "Asesor", "Cliente", "CI/NIT", "Propiedad", "Monto", "Moneda", "Fecha", "Comisión %", "Datos específicos", "Notas", "Creado", "Actualizado"];
@@ -23,5 +25,6 @@ export async function GET() {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="contratos-${new Date().toISOString().slice(0, 10)}.csv"`,
     },
+  });
   });
 }
