@@ -1,9 +1,22 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE, Role, Session, verifySession } from "./session";
+import { getUser } from "./users";
+import { ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername } from "./offices";
+import { setTenantContext } from "./redis";
 
 export async function getSession(): Promise<Session | null> {
-  return verifySession((await cookies()).get(COOKIE)?.value);
+  const tokenSession = await verifySession((await cookies()).get(COOKIE)?.value);
+  if (!tokenSession) return null;
+  await ensureOfficeTenancyInitialized();
+  const user = await getUser(tokenSession.username);
+  if (!user || !user.active || !user.officeId) return null;
+  const office = await getOffice(user.officeId);
+  const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
+  if (!platformAdmin && !isOfficeAccessActive(office)) return null;
+  if (!office) return null;
+  setTenantContext(office.id);
+  return { username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin };
 }
 
 /** Exige sesión y, opcionalmente, uno de los roles indicados. */
@@ -12,6 +25,12 @@ export async function requireSession(roles?: Role[]): Promise<Session> {
   if (!s) redirect("/login");
   if (roles && !roles.includes(s.role)) redirect("/contratos");
   return s;
+}
+
+export async function requirePlatformAdmin(): Promise<Session> {
+  const session = await requireSession();
+  if (!session.platformAdmin) redirect("/dashboard");
+  return session;
 }
 
 export const isStaff = (s: Session) => s.role === "admin" || s.role === "administrativo" || s.role === "legal";

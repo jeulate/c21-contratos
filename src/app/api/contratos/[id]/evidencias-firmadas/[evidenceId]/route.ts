@@ -19,8 +19,8 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
 
   let bytes: Buffer;
   try {
-    bytes = await readContractEvidenceFile(id, evidence, true);
-    await deleteSignedContractEvidenceFile(id, evidence);
+    bytes = await readContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, id, evidence, true);
+    await deleteSignedContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, id, evidence);
   } catch {
     return new NextResponse("No se pudo retirar la fotografía del almacenamiento.", { status: 500 });
   }
@@ -28,7 +28,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   try {
     await requestSignedEvidenceReplacement(id, evidenceId, session.username);
   } catch (error) {
-    await saveSignedContractEvidenceFile(id, evidence, bytes).catch(() => undefined);
+    await saveSignedContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, id, evidence, bytes).catch(() => undefined);
     return new NextResponse(error instanceof Error ? error.message : "No se pudo registrar la solicitud de reemplazo.", { status: 500 });
   }
 

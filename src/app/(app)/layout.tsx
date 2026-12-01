@@ -2,6 +2,7 @@ import { AppShell } from "@/components/app-shell";
 import { requireSession, isStaff } from "@/lib/auth";
 import { logout } from "../actions";
 import { getUser } from "@/lib/users";
+import { getOffice } from "@/lib/offices";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
@@ -13,12 +14,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(session.role === "admin" || session.role === "legal" ? [{ href: "/plantillas", label: "Plantillas legales", icon: "contracts" as const }] : []),
     ...(session.role === "admin" ? [{ href: "/configuracion-contratos", label: "Configuración de contratos", icon: "contracts" as const }] : []),
     ...(session.role === "admin" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
+    ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
   ];
-  const advisor = session.role === "asesor" ? await getUser(session.username) : null;
+  const [advisor, office] = await Promise.all([
+    session.role === "asesor" ? getUser(session.username) : Promise.resolve(null),
+    session.officeId ? getOffice(session.officeId) : Promise.resolve(null),
+  ]);
 
   return (
     <AppShell
-      user={{ name: session.name, username: session.username, role: session.role, avatarUrl: advisor?.advisorProfile?.photoId ? `/api/profile/avatar?id=${encodeURIComponent(advisor.advisorProfile.photoId)}` : undefined }}
+      user={{ name: session.name, username: session.username, role: session.role, officeName: office?.name, platformAdmin: session.platformAdmin, avatarUrl: advisor?.advisorProfile?.photoId ? `/api/profile/avatar?id=${encodeURIComponent(advisor.advisorProfile.photoId)}` : undefined }}
       links={links}
       logoutAction={logout}
     >

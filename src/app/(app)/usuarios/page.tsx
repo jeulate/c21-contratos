@@ -2,12 +2,13 @@ import { requireSession } from "@/lib/auth";
 import { listUsers } from "@/lib/users";
 import { resetPassword, toggleUser } from "../../actions";
 import { UserCreateForm } from "@/components/user-create-form";
+import { listOffices } from "@/lib/offices";
 
 const roleLabel = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" } as const;
 
 export default async function UsuariosPage() {
   const me = await requireSession(["admin"]);
-  const users = await listUsers();
+  const [users, offices] = await Promise.all([listUsers(), me.platformAdmin ? listOffices() : Promise.resolve([])]);
   return (
     <div className="space-y-5 sm:space-y-6">
       <section className="space-y-4">
@@ -15,7 +16,7 @@ export default async function UsuariosPage() {
           <h2 className="text-sm font-semibold text-ink dark:text-white">Crear usuario</h2>
           <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Asigna un nombre de usuario y un rol para el acceso al sistema.</p>
         </div>
-      <UserCreateForm />
+      <UserCreateForm offices={offices} allowOfficeSelection={me.platformAdmin} />
       </section>
       <section className="panel overflow-hidden">
         <div className="border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">

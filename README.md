@@ -98,6 +98,14 @@ git switch -c feature/nombre-descriptivo
 
 Ejecuta `npm run lint`, `npm run typecheck` y `npm run build` localmente antes de integrar cambios. No hay workflows de GitHub Actions ni despliegue a Vercel en esta etapa. La etiqueta `v0.1.0` se creará cuando el primer piloto esté validado.
 
+## Oficinas y acceso multiempresa
+
+El sistema separa contratos, plantillas y configuraciones por oficina. La cuenta de plataforma se configura con `PLATFORM_ADMIN_USERNAME` en Vercel; debe contener el nombre de usuario de la cuenta administradora existente. Solo esa cuenta puede abrir **Empresas**, crear oficinas y activar o suspender su acceso. Una cuenta administradora de oficina conserva permisos dentro de su propia oficina.
+
+En el primer acceso después de instalar esta versión, el sistema crea **Oficina Rita Quiroga**, asigna allí los usuarios y contratos existentes, y copia las plantillas y ajustes actuales al espacio de esa oficina. El proceso conserva los registros originales y deja el marcador de migración al terminar. Configura Bunny Storage antes de desplegar la versión en producción para que el sistema pueda crear la carpeta raíz `offices/`.
+
+Cada oficina usa una carpeta `offices/{id}` y sus archivos se guardan dentro de `advisors/{usuario}/contracts/{contrato}`. Los adjuntos históricos continúan disponibles y se copian a la nueva ruta privada la primera vez que se consultan. Los nuevos usuarios se crean desde **Usuarios** y el administrador de plataforma puede asignarlos a una oficina activa.
+
 ## Roles
 
 | Rol | Permisos |
@@ -105,7 +113,7 @@ Ejecuta `npm run lint`, `npm run typecheck` y `npm run build` localmente antes d
 | `asesor` | Mantener su perfil y crear/editar sus propios contratos; completar datos de propietario e inmueble y previsualizar/descargar el Word generado cuando Legal active el modelo. |
 | `administrativo` | Ver contratos, consultar el dashboard y exportar CSV. |
 | `legal` | Consultar contratos y gestionar versiones Word: cargar borradores, descargarlos y activar una versión; cambiar estados con observación registrada. |
-| `admin` | Permisos administrativos, crear o desactivar usuarios, cambiar contraseñas, gestionar plantillas y cambiar estados de contratos. |
+| `admin` | Permisos administrativos dentro de su oficina: crear o desactivar usuarios, cambiar contraseñas, gestionar plantillas y cambiar estados de contratos. Solo la cuenta definida por `PLATFORM_ADMIN_USERNAME` puede administrar oficinas y suscripciones. |
 
 ## Estructura principal
 

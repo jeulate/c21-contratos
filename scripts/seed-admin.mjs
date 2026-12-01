@@ -20,6 +20,8 @@ await redis.set(`user:${username}`, JSON.stringify({
   active: true,
   passwordHash: await bcrypt.hash(password, 10),
   createdAt: new Date().toISOString(),
+  officeId: "oficina-rita-quiroga",
+  platformAdmin: username === (process.env.PLATFORM_ADMIN_USERNAME ?? process.env.ADMIN_USER ?? "admin").trim().toLowerCase(),
 }));
 await redis.sadd("users:all", username);
 await redis.quit();

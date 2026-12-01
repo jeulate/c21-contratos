@@ -1,10 +1,11 @@
-import { redis } from "./redis";
+import { getTenantContext, redis } from "./redis";
 import { CONTRACT_TYPES } from "./contract-types";
 import type { AdvisorProfile } from "./users";
 import type { ContractEvidence } from "./contract-evidence";
 
 export type Contract = {
   id: string;
+  officeId?: string;
   tipo: string;
   estado: string;
   observacion?: string;
@@ -94,11 +95,14 @@ export async function createContract(
   templateVersionId?: string,
   options?: { id?: string; evidencias?: ContractEvidence[] },
 ) {
+  const officeId = getTenantContext();
+  if (!officeId) throw new Error("No hay una oficina activa para registrar el contrato.");
   const id = options?.id ?? crypto.randomUUID().slice(0, 8);
   const now = new Date().toISOString();
   const c: Contract = {
     ...input,
     id,
+    officeId,
     asesor: by.username,
     asesorNombre: by.name,
     ...(advisorProfile ? { asesorProfileSnapshot: { ...advisorProfile } } : {}),

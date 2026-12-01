@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSession, isStaff } from "@/lib/auth";
+import { requireSession, requirePlatformAdmin, isStaff } from "@/lib/auth";
 import { COOKIE, signSession, Role } from "@/lib/session";
 import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
@@ -22,15 +22,24 @@ import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvi
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
+import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, updateOfficeSubscription } from "@/lib/offices";
 
 export type FormState = { error?: string; ok?: string; revision?: string };
 
 /* ---------- Sesión ---------- */
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await getUser(String(fd.get("username") ?? "").trim());
-  const ok = user?.active && (await checkPassword(user, String(fd.get("password") ?? "")));
+  const username = String(fd.get("username") ?? "").trim();
+  const password = String(fd.get("password") ?? "");
+  let user = await getUser(username);
+  const ok = user?.active && (await checkPassword(user, password));
   if (!user || !ok) return { error: "Usuario o contraseña incorrectos" };
-  (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role }), {
+  await ensureOfficeTenancyInitialized();
+  user = await getUser(username);
+  if (!user?.active) return { error: "Usuario o contraseña incorrectos" };
+  const office = user.officeId ? await getOffice(user.officeId) : null;
+  const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
+  if (!office || (!platformAdmin && !isOfficeAccessActive(office))) return { error: "El acceso de esta oficina está suspendido. Contacta a Administración." };
+  (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -151,7 +160,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   const newContractId = crypto.randomUUID().slice(0, 8);
   let evidencias;
   try {
-    evidencias = await finalizeStagedContractEvidence(session.username, evidenceSessionId, newContractId, evidenceIds);
+    evidencias = await finalizeStagedContractEvidence(session.officeId!, session.username, evidenceSessionId, newContractId, evidenceIds);
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudieron asociar las imágenes al contrato." };
   }
@@ -165,7 +174,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
       { id: newContractId, evidencias },
     );
   } catch {
-    await removeContractEvidenceFiles(newContractId);
+    await removeContractEvidenceFiles(session.officeId!, session.username, newContractId);
     return { error: "No se pudo guardar el contrato. Las imágenes no se asociaron." };
   }
   redirect(`/contratos/${created.id}`);
@@ -339,23 +348,57 @@ export async function saveContractFormOptionsAction(_: FormState, fd: FormData):
 
 /* ---------- Usuarios (solo admin) ---------- */
 export async function createUserAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin"]);
   const parsed = z
     .object({
       username: z.string().trim().regex(/^[a-z0-9._-]{3,30}$/i, "Usuario: 3-30 caracteres, sin espacios"),
       name: z.string().trim().min(2, "Indica el nombre"),
       role: z.enum(["admin", "administrativo", "legal", "asesor"]),
       password: z.string().min(8, "La contraseña necesita al menos 8 caracteres"),
+      officeId: z.string().optional(),
     })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const officeId = session.platformAdmin ? parsed.data.officeId : session.officeId;
+  if (!officeId || (session.platformAdmin && !parsed.data.officeId)) return { error: "Selecciona una oficina para el usuario." };
+  const office = await getOffice(officeId);
+  if (!office || !isOfficeAccessActive(office)) return { error: "La oficina está inactiva o su suscripción venció." };
   try {
-    await createUser({ ...parsed.data, role: parsed.data.role as Role });
+    await createUser({ ...parsed.data, officeId, role: parsed.data.role as Role });
   } catch (e) {
     return { error: (e as Error).message };
   }
   revalidatePath("/usuarios");
   return { ok: `Usuario ${parsed.data.username} creado` };
+}
+
+export async function createOfficeAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requirePlatformAdmin();
+  const parsed = z.object({ name: z.string().trim().min(3).max(100), subscriptionEndsOn: z.string().optional() })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos de la oficina." };
+  try {
+    const office = await createOffice(parsed.data, session.username);
+    revalidatePath("/empresas");
+    revalidatePath("/usuarios");
+    return { ok: `Se creó ${office.name} y su carpeta privada en Bunny Storage.` };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo crear la oficina." };
+  }
+}
+
+export async function updateOfficeSubscriptionAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requirePlatformAdmin();
+  const parsed = z.object({ status: z.enum(["active", "inactive"]), subscriptionEndsOn: z.string().optional() })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Revisa el estado y la fecha de suscripción." };
+  try {
+    await updateOfficeSubscription(id, parsed.data, session.username);
+    revalidatePath("/empresas");
+    return { ok: "Suscripción y acceso actualizados." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo actualizar la oficina." };
+  }
 }
 
 export async function toggleUser(username: string, active: boolean) {
@@ -400,7 +443,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   if (!savedPhotoId || !savedPhotoMimeType) return { error: "Carga una foto de perfil antes de guardar tus datos." };
   if (savedPhotoId && savedPhotoMimeType) {
     try {
-      await readAdvisorProfilePhoto(session.username, savedPhotoId, savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>);
+      await readAdvisorProfilePhoto(session.officeId!, session.username, savedPhotoId, savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>);
     } catch {
       return { error: "No se encontró la foto cargada. Vuelve a seleccionarla antes de guardar." };
     }
@@ -465,10 +508,10 @@ export async function saveSignedContractEvidenceAction(id: string, fd: FormData)
 
   let evidences;
   try {
-    evidences = await finalizeStagedContractEvidence(session.username, sessionId, id, evidenceIds, { minImages: 1, maxImages: MAX_CONTRACT_EVIDENCE_IMAGES, signed: true });
+    evidences = await finalizeStagedContractEvidence(session.officeId!, session.username, sessionId, id, evidenceIds, { minImages: 1, maxImages: MAX_CONTRACT_EVIDENCE_IMAGES, signed: true });
     await submitSignedContractEvidence(id, evidences, session.username, session.name);
   } catch (error) {
-    if (evidences) await Promise.all(evidences.map((evidence) => deleteSignedContractEvidenceFile(id, evidence).catch(() => undefined)));
+    if (evidences) await Promise.all(evidences.map((evidence) => deleteSignedContractEvidenceFile(session.officeId!, session.username, id, evidence).catch(() => undefined)));
     return { error: error instanceof Error ? error.message : "No se pudieron guardar las fotografías firmadas." };
   }
   revalidatePath(`/contratos/${id}`);

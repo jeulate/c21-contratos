@@ -18,7 +18,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!evidence) return new NextResponse("Imagen no encontrada", { status: 404 });
 
   try {
-    const file = await readContractEvidenceFile(contract.id, evidence, Boolean(signedEvidence));
+    const file = await readContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, contract.id, evidence, Boolean(signedEvidence));
     return new NextResponse(new Uint8Array(file), {
       headers: {
         "Content-Type": evidence.mimeType,
