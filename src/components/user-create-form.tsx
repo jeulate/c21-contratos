@@ -1,9 +1,11 @@
 "use client";
 import { useFormState } from "react-dom";
 import { createUserAction } from "@/app/actions";
+import { CorporateSelect } from "@/components/corporate-select";
 import { SubmitButton } from "./submit-button";
+import type { Office } from "@/lib/offices";
 
-export function UserCreateForm() {
+export function UserCreateForm({ offices, allowOfficeSelection, allowAdminRole = true }: { offices?: Office[]; allowOfficeSelection?: boolean; allowAdminRole?: boolean }) {
   const [state, action] = useFormState(createUserAction, {});
   return (
     <form action={action} className="panel grid gap-4 p-5 sm:grid-cols-2">
@@ -11,13 +13,14 @@ export function UserCreateForm() {
       <div><label className="label" htmlFor="username">Usuario</label><input id="username" name="username" className="input" autoComplete="off" required /></div>
       <div>
         <label className="label" htmlFor="role">Rol</label>
-        <select id="role" name="role" className="input" defaultValue="asesor">
-          <option value="asesor">Asesor</option>
-          <option value="legal">Legal</option>
-          <option value="administrativo">Administrativo</option>
-          <option value="admin">Administrador</option>
-        </select>
+        <CorporateSelect id="role" name="role" defaultValue="asesor" options={[
+          { value: "asesor", label: "Asesor" },
+          { value: "legal", label: "Legal" },
+          { value: "administrativo", label: "Administrativo" },
+          ...(allowAdminRole ? [{ value: "admin", label: "Administrador" }] : []),
+        ]} required />
       </div>
+      {allowOfficeSelection && <div><label className="label" htmlFor="officeId">Oficina</label><CorporateSelect id="officeId" name="officeId" required placeholder="Selecciona una oficina" options={offices?.filter((office) => office.status === "active").map((office) => ({ value: office.id, label: office.name })) ?? []} /> </div>}
       <div><label className="label" htmlFor="password">Contraseña inicial</label><input id="password" name="password" type="password" minLength={8} className="input" autoComplete="new-password" required /></div>
       <div className="sm:col-span-2 flex items-center gap-4">
         <SubmitButton>Crear usuario</SubmitButton>

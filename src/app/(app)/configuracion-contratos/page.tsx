@@ -1,4 +1,4 @@
-import { requireSession } from "@/lib/auth";
+import { requireSession, withSessionTenant } from "@/lib/auth";
 import { ContractCurrencySettings } from "@/components/contract-currency-settings";
 import { CONTRACT_TYPES } from "@/lib/contract-types";
 import { getAdvisorCurrencyChangeAllowed, getContractCurrencies, getCurrencyCatalog } from "@/lib/contract-currencies";
@@ -8,7 +8,8 @@ import { ContractPrintSettingsForm } from "@/components/contract-print-settings-
 import { getContractPrintSettings } from "@/lib/contract-print-settings";
 
 export default async function ContractSettingsPage() {
-  await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
   const [currencyAssignments, currencyCatalog, advisorsCanChangeCurrency, formOptions, printSettings] = await Promise.all([getContractCurrencies(), getCurrencyCatalog(), getAdvisorCurrencyChangeAllowed(), getContractFormOptions(), getContractPrintSettings()]);
 
   return (
@@ -27,4 +28,5 @@ export default async function ContractSettingsPage() {
       <ContractPrintSettingsForm settings={printSettings} />
     </div>
   );
+  });
 }

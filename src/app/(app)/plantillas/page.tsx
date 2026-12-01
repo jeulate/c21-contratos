@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireSession } from "@/lib/auth";
+import { requireSession, withSessionTenant } from "@/lib/auth";
 import { TEMPLATE_CONTRACT_TYPES } from "@/lib/contract-types";
 import { getActiveTemplate, listTemplateVersions } from "@/lib/contract-templates";
 
@@ -18,7 +18,8 @@ const icons: Record<string, string> = {
 };
 
 export default async function PlantillasPage() {
-  await requireSession(["admin", "legal"]);
+  const session = await requireSession(["admin", "administrativo", "legal"]);
+  return withSessionTenant(session, async () => {
   const templates = await Promise.all(TEMPLATE_CONTRACT_TYPES.map(async (type) => {
     const [active, versions] = await Promise.all([getActiveTemplate(type.id), listTemplateVersions(type.id)]);
     return { type, active, versions };
@@ -51,4 +52,5 @@ export default async function PlantillasPage() {
       </Link>)}
     </div>
   </div>;
+  });
 }

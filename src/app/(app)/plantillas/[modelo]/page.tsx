@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireSession } from "@/lib/auth";
+import { requireSession, withSessionTenant } from "@/lib/auth";
 import { getActiveTemplate, listTemplateVersions } from "@/lib/contract-templates";
 import { listContracts } from "@/lib/contracts";
 import { TEMPLATE_CONTRACT_TYPES } from "@/lib/contract-types";
@@ -21,7 +21,8 @@ const statusStyle = {
 } as const;
 
 export default async function ContractTemplateTypePage({ params }: { params: Promise<{ modelo: string }> }) {
-  await requireSession(["admin", "legal"]);
+  const session = await requireSession(["admin", "administrativo", "legal"]);
+  return withSessionTenant(session, async () => {
   const { modelo } = await params;
   const typeId = modelBySlug[modelo];
   const type = TEMPLATE_CONTRACT_TYPES.find((item) => item.id === typeId);
@@ -99,4 +100,5 @@ export default async function ContractTemplateTypePage({ params }: { params: Pro
         </div>}
     </section>
   </div>;
+  });
 }
