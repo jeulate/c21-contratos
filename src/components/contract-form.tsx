@@ -5,7 +5,7 @@ import { useFormState } from "react-dom";
 import { saveContract, FormState } from "@/app/actions";
 import { amountInWords } from "@/lib/amount-in-words";
 import { validityInWords, type ContractValidityUnit } from "@/lib/contract-validity";
-import { CONTRACT_TYPES, CURRENCY_NAMES, CURRENCY_SYMBOLS, isTemplateBasedContract, STATES, type Currency } from "@/lib/contract-types";
+import { CONTRACT_TYPES, CURRENCY_NAMES, CURRENCY_SYMBOLS, isTemplateBasedContract, STATES, type ContractType, type Currency } from "@/lib/contract-types";
 import type { CurrencyDefinition } from "@/lib/contract-currencies";
 import type { AdditionalContractOwner, Contract } from "@/lib/contracts";
 import type { AdvisorProfile } from "@/lib/users";
@@ -46,8 +46,9 @@ function SectionIcon({ type }: { type: "contract" | "owner" | "property" | "amou
   </span>;
 }
 
-export function ContractForm({ contract, advisorProfile, currencyByType, currencyCatalog = [], canChangeCurrency = false, formOptions, canManageState = true, evidenceSessionId }: { contract?: Contract; advisorProfile?: AdvisorProfile; currencyByType?: Record<string, Currency>; currencyCatalog?: CurrencyDefinition[]; canChangeCurrency?: boolean; formOptions?: ContractFormOptions; canManageState?: boolean; evidenceSessionId?: string }) {
-  const [tipo, setTipo] = useState(contract?.tipo ?? CONTRACT_TYPES[0].id);
+export function ContractForm({ contract, advisorProfile, currencyByType, currencyCatalog = [], canChangeCurrency = false, formOptions, canManageState = true, evidenceSessionId, availableContractTypes }: { contract?: Contract; advisorProfile?: AdvisorProfile; currencyByType?: Record<string, Currency>; currencyCatalog?: CurrencyDefinition[]; canChangeCurrency?: boolean; formOptions?: ContractFormOptions; canManageState?: boolean; evidenceSessionId?: string; availableContractTypes?: ContractType[] }) {
+  const typeOptions = availableContractTypes ?? CONTRACT_TYPES;
+  const [tipo, setTipo] = useState(contract?.tipo ?? typeOptions[0]?.id ?? CONTRACT_TYPES[0].id);
   const [selectedCurrencyCode, setSelectedCurrencyCode] = useState(contract?.moneda ?? currencyByType?.[contract?.tipo ?? CONTRACT_TYPES[0].id] ?? "BOB");
   const [monto, setMonto] = useState(contract ? String(contract.monto) : "");
   const [vigenciaCantidad, setVigenciaCantidad] = useState(contract?.vigenciaCantidad ? String(contract.vigenciaCantidad) : "");
@@ -139,7 +140,7 @@ export function ContractForm({ contract, advisorProfile, currencyByType, currenc
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="tipo">Tipo de contrato</label>
-            <CorporateSelect id="tipo" name="tipo" value={tipo} options={CONTRACT_TYPES.map((item) => ({ value: item.id, label: item.label }))} onValueChange={setTipo} required />
+            <CorporateSelect id="tipo" name="tipo" value={tipo} options={typeOptions.map((item) => ({ value: item.id, label: item.label }))} onValueChange={setTipo} required />
           </div>
           <div>
             <label className="label" htmlFor="fecha">Fecha del contrato</label>
