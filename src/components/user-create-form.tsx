@@ -4,7 +4,7 @@ import { createUserAction } from "@/app/actions";
 import { SubmitButton } from "./submit-button";
 import type { Office } from "@/lib/offices";
 
-export function UserCreateForm({ offices, allowOfficeSelection }: { offices?: Office[]; allowOfficeSelection?: boolean }) {
+export function UserCreateForm({ offices, allowOfficeSelection, allowAdminRole = true }: { offices?: Office[]; allowOfficeSelection?: boolean; allowAdminRole?: boolean }) {
   const [state, action] = useFormState(createUserAction, {});
   return (
     <form action={action} className="panel grid gap-4 p-5 sm:grid-cols-2">
@@ -16,7 +16,7 @@ export function UserCreateForm({ offices, allowOfficeSelection }: { offices?: Of
           <option value="asesor">Asesor</option>
           <option value="legal">Legal</option>
           <option value="administrativo">Administrativo</option>
-          <option value="admin">Administrador</option>
+          {allowAdminRole && <option value="admin">Administrador</option>}
         </select>
       </div>
       {allowOfficeSelection && <div><label className="label" htmlFor="officeId">Oficina</label><select id="officeId" name="officeId" className="input" required defaultValue=""><option value="" disabled>Selecciona una oficina</option>{offices?.filter((office) => office.status === "active").map((office) => <option value={office.id} key={office.id}>{office.name}</option>)}</select></div>}

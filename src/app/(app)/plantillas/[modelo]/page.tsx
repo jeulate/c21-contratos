@@ -21,7 +21,7 @@ const statusStyle = {
 } as const;
 
 export default async function ContractTemplateTypePage({ params }: { params: Promise<{ modelo: string }> }) {
-  const session = await requireSession(["admin", "legal"]);
+  const session = await requireSession(["admin", "administrativo", "legal"]);
   return withSessionTenant(session, async () => {
   const { modelo } = await params;
   const typeId = modelBySlug[modelo];

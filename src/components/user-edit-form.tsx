@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormState } from "react-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { updateUserAction } from "@/app/actions";
 
 type EditableOffice = { id: string; name: string; status: "active" | "inactive" };
@@ -18,25 +18,52 @@ export function UserEditForm({
   user,
   offices = [],
   allowOfficeSelection = false,
+  allowAdminRole = true,
   isCurrentUser = false,
   protectedUser = false,
 }: {
   user: EditableUser;
   offices?: EditableOffice[];
   allowOfficeSelection?: boolean;
+  allowAdminRole?: boolean;
   isCurrentUser?: boolean;
   protectedUser?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState<{ name: string; role: EditableUser["role"]; officeId: string } | null>(null);
   const [state, action] = useFormState(updateUserAction.bind(null, user.username), {});
+
+  useEffect(() => {
+    if (state.ok) {
+      setEditing(false);
+      setConfirming(false);
+    }
+  }, [state.ok]);
 
   if (protectedUser) return <span className="text-xs text-ink-mute dark:text-carbon-500">Cuenta de plataforma</span>;
 
   return <div className="min-w-32">
-    <button type="button" className="btn-ghost" onClick={() => setEditing((value) => !value)} aria-expanded={editing}>
-      {editing ? "Cerrar edición" : "Editar"}
+    <button type="button" className="btn-ghost" onClick={() => setEditing(true)} aria-expanded={editing}>
+      Editar
     </button>
-    {editing && <form action={action} className="mt-3 grid min-w-64 gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-lg dark:border-carbon-700 dark:bg-carbon-900">
+    {editing && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(false); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby={`edit-title-${user.username}`} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900 sm:p-6">
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div><h2 id={`edit-title-${user.username}`} className="text-lg font-semibold text-ink dark:text-white">Editar usuario</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{user.username}</p></div>
+        <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Cerrar</button>
+      </div>
+      <form action={action} className="grid gap-3" onSubmit={(event) => {
+        const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        if (submitter?.name === "confirmed") {
+          setConfirming(false);
+          return;
+        }
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        setPending({ name: String(data.get("name") ?? ""), role: String(data.get("role") ?? user.role) as EditableUser["role"], officeId: String(data.get("officeId") ?? user.officeId ?? "") });
+        setConfirming(true);
+      }}>
       <p className="text-xs text-ink-mute dark:text-carbon-400">Puedes actualizar el nombre, rol y oficina. El usuario de acceso se conserva.</p>
       <div>
         <label className="label" htmlFor={`edit-name-${user.username}`}>Nombre completo</label>
@@ -45,7 +72,7 @@ export function UserEditForm({
       <div>
         <label className="label" htmlFor={`edit-role-${user.username}`}>Rol</label>
         <select id={`edit-role-${user.username}`} name="role" className="input" defaultValue={user.role} disabled={isCurrentUser}>
-          {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(roleLabels).filter(([value]) => value !== "admin" || allowAdminRole || user.role === "admin").map(([value, label]) => <option key={value} value={value} disabled={value === "admin" && !allowAdminRole}>{label}</option>)}
         </select>
         {isCurrentUser && <input type="hidden" name="role" value={user.role} />}
         {isCurrentUser && <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Tu propio rol no se puede cambiar.</p>}
@@ -58,8 +85,21 @@ export function UserEditForm({
         </select>
       </div>}
       {state.error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{state.error}</p>}
-      {state.ok && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{state.ok}</p>}
-      <button className="btn" type="submit">Guardar cambios</button>
-    </form>}
+      <div className="mt-2 flex justify-end gap-2"><button className="btn-ghost" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="btn" type="submit">Revisar cambios</button></div>
+      {confirming && pending && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4">
+        <section role="alertdialog" aria-modal="true" aria-labelledby={`confirm-title-${user.username}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
+          <h3 id={`confirm-title-${user.username}`} className="text-lg font-semibold text-ink dark:text-white">Confirmar cambios</h3>
+          <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">Confirma la actualización de esta cuenta. El cambio de oficina determinará el espacio de trabajo y los datos nuevos a los que tendrá acceso. Los contratos y respaldos históricos no se trasladan entre oficinas.</p>
+          <dl className="mt-4 space-y-2 rounded-xl bg-stone-50 p-3 text-sm dark:bg-carbon-950">
+            <div><dt className="text-xs text-ink-mute dark:text-carbon-500">Nombre</dt><dd className="font-medium">{pending.name}</dd></div>
+            <div><dt className="text-xs text-ink-mute dark:text-carbon-500">Rol</dt><dd className="font-medium">{roleLabels[pending.role]}</dd></div>
+            {allowOfficeSelection && <div><dt className="text-xs text-ink-mute dark:text-carbon-500">Oficina</dt><dd className="font-medium">{offices.find((office) => office.id === pending.officeId)?.name ?? "Oficina seleccionada"}</dd></div>}
+          </dl>
+          <div className="mt-5 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setConfirming(false)}>Volver a editar</button><button type="submit" name="confirmed" value="yes" className="btn">Confirmar y guardar</button></div>
+        </section>
+      </div>}
+      </form>
+      </section>
+    </div>}
   </div>;
 }

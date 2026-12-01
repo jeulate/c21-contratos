@@ -11,9 +11,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/contratos", label: "Contratos", icon: "contracts" as const },
     ...(session.role !== "legal" ? [{ href: "/contratos/nuevo", label: "Nuevo contrato", icon: "new" as const }] : []),
     ...(session.role === "asesor" ? [{ href: "/perfil", label: "Mi perfil", icon: "users" as const }] : []),
-    ...(session.role === "admin" || session.role === "legal" ? [{ href: "/plantillas", label: "Plantillas legales", icon: "contracts" as const }] : []),
-    ...(session.role === "admin" ? [{ href: "/configuracion-contratos", label: "Configuración de contratos", icon: "contracts" as const }] : []),
-    ...(session.role === "admin" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
+    ...(session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? [{ href: "/plantillas", label: "Plantillas legales", icon: "contracts" as const }] : []),
+    ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/configuracion-contratos", label: "Configuración de contratos", icon: "contracts" as const }] : []),
+    ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
     ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
   ];
   const [advisor, office] = await Promise.all([

@@ -182,7 +182,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   });
 }
 export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const allowed = fd.get("allowed") === "true";
   try {
@@ -196,7 +196,7 @@ export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: F
   });
 }
 export async function saveContractCurrencyAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const parsed = z.object({
     tipo: z.enum(CONTRACT_TYPES.map((item) => item.id) as [string, ...string[]]),
@@ -215,7 +215,7 @@ export async function saveContractCurrencyAction(_: FormState, fd: FormData): Pr
   });
 }
 export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const raw = Object.fromEntries(fd);
   const parsed = z.object({
@@ -256,7 +256,7 @@ export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): 
   });
 }
 export async function saveDashboardExchangeRateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const parsed = z.object({
     exchangeRate: z.coerce.number().finite().positive("El tipo de cambio debe ser mayor que cero.").max(1_000_000, "El tipo de cambio supera el límite permitido."),
@@ -303,7 +303,7 @@ function parseCountryCallingCodes(value: string): CountryCallingCode[] {
   return options;
 }
 export async function saveContractPrintSettingsAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const watermarkMode = String(fd.get("watermarkMode") ?? "");
   if (!["text", "image", "none"].includes(watermarkMode)) return { error: "Selecciona una opción válida de marca de agua." };
@@ -334,7 +334,7 @@ export async function saveContractPrintSettingsAction(_: FormState, fd: FormData
   });
 }
 export async function saveContractFormOptionsAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   try {
     const propertyTypes = parseFormOptionList(String(fd.get("propertyTypes") ?? ""), "Tipos de inmueble");
@@ -356,7 +356,7 @@ export async function saveContractFormOptionsAction(_: FormState, fd: FormData):
 
 /* ---------- Usuarios (solo admin) ---------- */
 export async function createUserAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   const parsed = z
     .object({
       username: z.string().trim().regex(/^[a-z0-9._-]{3,30}$/i, "Usuario: 3-30 caracteres, sin espacios"),
@@ -367,6 +367,8 @@ export async function createUserAction(_: FormState, fd: FormData): Promise<Form
     })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (session.role === "administrativo" && parsed.data.role === "admin") return { error: "El rol Administrativo no puede crear cuentas de administración." };
+  if (isPlatformAdminUsername(parsed.data.username)) return { error: "Ese usuario está reservado para la administración de plataforma." };
   const officeId = session.platformAdmin ? parsed.data.officeId : session.officeId;
   if (!officeId || (session.platformAdmin && !parsed.data.officeId)) return { error: "Selecciona una oficina para el usuario." };
   const office = await getOffice(officeId);
@@ -381,13 +383,14 @@ export async function createUserAction(_: FormState, fd: FormData): Promise<Form
 }
 
 export async function updateUserAction(username: string, _: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
     const user = await getUser(username);
     if (!user) return { error: "No se encontró el usuario que intentas editar." };
     if (user.platformAdmin || isPlatformAdminUsername(user.username)) {
       return { error: "La cuenta de administrador de plataforma está protegida." };
     }
+    if (session.role === "administrativo" && user.role === "admin") return { error: "El rol Administrativo no puede modificar cuentas de administración." };
     if (!session.platformAdmin && user.officeId !== session.officeId) {
       return { error: "No tienes permiso para editar usuarios de otra oficina." };
     }
@@ -398,6 +401,7 @@ export async function updateUserAction(username: string, _: FormState, fd: FormD
       officeId: z.string().optional(),
     }).safeParse(Object.fromEntries(fd));
     if (!parsed.success) return { error: parsed.error.issues[0].message };
+    if (session.role === "administrativo" && parsed.data.role === "admin") return { error: "El rol Administrativo no puede asignar el rol Administrador." };
     if (username === session.username && parsed.data.role !== user.role) {
       return { error: "No puedes cambiar tu propio rol." };
     }
@@ -450,17 +454,22 @@ export async function updateOfficeSubscriptionAction(id: string, _: FormState, f
 }
 
 export async function toggleUser(username: string, active: boolean) {
-  const s = await requireSession(["admin"]);
+  const s = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(s, async () => {
   if (s.username === username) return;
+  const target = await getUser(username);
+  if (!target || target.platformAdmin || isPlatformAdminUsername(target.username)) return;
+  if (s.role === "administrativo" && target.role === "admin") return;
   await patchUser(username, { active }, { allowCrossOffice: s.platformAdmin });
   revalidatePath("/usuarios");
   });
 }
 export async function resetPassword(username: string, fd: FormData) {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const password = String(fd.get("password") ?? "");
+  const target = await getUser(username);
+  if (!target || target.platformAdmin || isPlatformAdminUsername(target.username) || session.role === "administrativo" && target.role === "admin") return;
   if (password.length >= 8) await patchUser(username, { password }, { allowCrossOffice: session.platformAdmin });
   revalidatePath("/usuarios");
   });
@@ -514,7 +523,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   });
 }
 export async function changeContractStateAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const parsed = z.object({
     estado: z.enum(STATES.map((state) => state.id) as [string, ...string[]]),
@@ -581,7 +590,7 @@ export async function markSignedContractNotificationReadAction(id: string) {
   });
 }
 export async function uploadContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const type = String(fd.get("tipo") ?? "");
   const sourceId = String(fd.get("versionOrigen") ?? "").trim();
@@ -643,7 +652,7 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
   });
 }
 export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const tipo = String(fd.get("tipo") ?? "");
   const sourceId = String(fd.get("versionOrigen") ?? "").trim();
@@ -722,7 +731,7 @@ export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData)
   });
 }
 export async function activateContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const id = String(fd.get("id") ?? "");
   if (!id) return { error: "No se indicó la versión que se activará." };
@@ -737,7 +746,7 @@ export async function activateContractTemplateAction(_: FormState, fd: FormData)
   });
 }
 export async function deleteContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin"]);
+  const session = await requireSession(["legal", "admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const id = String(fd.get("id") ?? "").trim();
   if (!id) return { error: "No se indicó la versión que se eliminará." };
