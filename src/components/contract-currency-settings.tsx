@@ -129,10 +129,10 @@ export function ContractCurrencySettings({ types, currencies, values, advisorsCa
               </td>
               <td className="whitespace-nowrap px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <button type="button" className="btn-ghost inline-flex items-center gap-2" onClick={() => setCurrencyEditor({ mode: "edit", currency })}><EditIcon />Editar</button>
+                  <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-mute transition hover:bg-stone-100 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 dark:text-carbon-400 dark:hover:bg-carbon-800 dark:hover:text-white" onClick={() => setCurrencyEditor({ mode: "edit", currency })} aria-label={`Editar divisa ${currency.code}`} title={`Editar ${currency.code}`}><EditIcon /></button>
                   {currency.code === "BOB"
                     ? <span className="text-xs text-ink-mute dark:text-carbon-500">Base protegida</span>
-                    : <button type="button" className="btn-ghost inline-flex items-center gap-2 text-red-700 dark:text-red-300" onClick={() => setCurrencyToDelete(currency)}><TrashIcon />Eliminar</button>}
+                    : <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-700 transition hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:text-red-300 dark:hover:bg-red-500/10" onClick={() => setCurrencyToDelete(currency)} aria-label={`Eliminar divisa ${currency.code}`} title={`Eliminar ${currency.code}`}><TrashIcon /></button>}
                 </div>
               </td>
             </tr>)}
