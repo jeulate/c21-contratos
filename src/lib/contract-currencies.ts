@@ -1,5 +1,5 @@
 import { redis } from "./redis";
-import { CONTRACT_TYPES, type Currency } from "./contract-types";
+import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, type Currency } from "./contract-types";
 
 export type CurrencyDefinition = {
   code: Currency;
@@ -90,7 +90,7 @@ export async function getContractCurrencies(): Promise<Record<string, Currency>>
 }
 
 export async function setContractCurrency(type: string, currency: Currency): Promise<void> {
-  if (!CONTRACT_TYPES.some((item) => item.id === type)) throw new Error("Tipo de contrato inválido.");
+  if (!TEMPLATE_CONTRACT_TYPES.some((item) => item.id === type)) throw new Error("Solo se puede configurar la divisa de los modelos de exclusividad disponibles.");
   const enabled = await getEnabledCurrencies();
   if (!enabled.some((item) => item.code === currency)) throw new Error("La divisa no está activa o aún no tiene tipo de cambio configurado.");
   await redis.set(contractCurrencyKey(type), currency);

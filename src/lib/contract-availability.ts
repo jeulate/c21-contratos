@@ -1,8 +1,8 @@
 import { redis } from "./redis";
-import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES } from "./contract-types";
+import { TEMPLATE_CONTRACT_TYPES } from "./contract-types";
 
 const enabledTypesKey = "contract-types:enabled";
-const knownIds = new Set(CONTRACT_TYPES.map(({ id }) => id));
+const knownIds = new Set(TEMPLATE_CONTRACT_TYPES.map(({ id }) => id));
 const defaultEnabledIds = TEMPLATE_CONTRACT_TYPES.map(({ id }) => id);
 
 /** Cada oficina inicia ofreciendo únicamente los cuatro modelos de exclusividad. */
@@ -15,7 +15,7 @@ export async function getEnabledContractTypeIds(): Promise<string[]> {
 
 export async function getEnabledContractTypes() {
   const enabledIds = new Set(await getEnabledContractTypeIds());
-  return CONTRACT_TYPES.filter(({ id }) => enabledIds.has(id));
+  return TEMPLATE_CONTRACT_TYPES.filter(({ id }) => enabledIds.has(id));
 }
 
 export async function setEnabledContractTypeIds(ids: string[]) {

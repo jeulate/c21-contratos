@@ -8,7 +8,7 @@ import { requireSession, requirePlatformAdmin, isStaff, withSessionTenant } from
 import { COOKIE, signSession, Role } from "@/lib/session";
 import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
-import { CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
+import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
 import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
 import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, getActiveTemplate, getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
@@ -218,7 +218,7 @@ export async function saveContractCurrencyAction(_: FormState, fd: FormData): Pr
   const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const parsed = z.object({
-    tipo: z.enum(CONTRACT_TYPES.map((item) => item.id) as [string, ...string[]]),
+    tipo: z.enum(TEMPLATE_CONTRACT_TYPES.map((item) => item.id) as [string, ...string[]]),
     moneda: z.string().regex(/^[A-Z]{3}$/),
   }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -258,7 +258,7 @@ export async function saveCurrencyDefinitionAction(_: FormState, fd: FormData): 
   const rate = parsed.data.bobPerUnit === "" ? null : parsed.data.bobPerUnit;
   const enabled = parsed.data.enabled === "true";
   if (!enabled && current) {
-    const assigned = await Promise.all(CONTRACT_TYPES.map(async (type) => [type.label, await getContractCurrency(type.id)] as const));
+    const assigned = await Promise.all(TEMPLATE_CONTRACT_TYPES.map(async (type) => [type.label, await getContractCurrency(type.id)] as const));
     const assignedTo = assigned.filter(([, currency]) => currency === current.code).map(([label]) => label);
     if (assignedTo.length) return { error: `Antes de desactivar ${current.code}, cambia la divisa de: ${assignedTo.join(", ")}.` };
   }
