@@ -1,4 +1,4 @@
-import { requireSession } from "@/lib/auth";
+import { requireSession, withSessionTenant } from "@/lib/auth";
 import { listUsers } from "@/lib/users";
 import { resetPassword, toggleUser } from "../../actions";
 import { UserCreateForm } from "@/components/user-create-form";
@@ -8,6 +8,7 @@ const roleLabel = { admin: "Administrador", administrativo: "Administrativo", le
 
 export default async function UsuariosPage() {
   const me = await requireSession(["admin"]);
+  return withSessionTenant(me, async () => {
   const [users, offices] = await Promise.all([listUsers(), me.platformAdmin ? listOffices() : Promise.resolve([])]);
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -56,4 +57,5 @@ export default async function UsuariosPage() {
       </section>
     </div>
   );
+  });
 }

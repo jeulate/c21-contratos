@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { COOKIE, Role, Session, verifySession } from "./session";
 import { getUser } from "./users";
 import { ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername } from "./offices";
-import { setTenantContext } from "./redis";
+import { runWithTenantContext } from "./redis";
 
 export async function getSession(): Promise<Session | null> {
   const tokenSession = await verifySession((await cookies()).get(COOKIE)?.value);
@@ -15,7 +15,6 @@ export async function getSession(): Promise<Session | null> {
   const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
   if (!platformAdmin && !isOfficeAccessActive(office)) return null;
   if (!office) return null;
-  setTenantContext(office.id);
   return { username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin };
 }
 
@@ -34,3 +33,9 @@ export async function requirePlatformAdmin(): Promise<Session> {
 }
 
 export const isStaff = (s: Session) => s.role === "admin" || s.role === "administrativo" || s.role === "legal";
+
+/** Ejecuta lecturas y escrituras Redis dentro del espacio de la oficina autenticada. */
+export function withSessionTenant<T>(session: Session, callback: () => T): T {
+  if (!session.officeId) throw new Error("La sesión no tiene una oficina activa.");
+  return runWithTenantContext(session.officeId, callback);
+}

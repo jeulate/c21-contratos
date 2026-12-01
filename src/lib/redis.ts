@@ -30,6 +30,7 @@ async function ensureConnected() {
 
 function scopedKey(key: string) {
   const officeId = tenantContext.getStore();
+  if (officeId === undefined) throw new Error("Falta el contexto de oficina para acceder a datos de la empresa.");
   return officeId ? `office:${officeId}:${key}` : key;
 }
 
