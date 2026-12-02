@@ -2,6 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
+:root { --font-sans: "Outfit Variable"; }
+
 @layer base {
   html { color-scheme: light; }
   html.dark { color-scheme: dark; }
@@ -71,7 +73,7 @@
 
 /* Dashboard date range calendar (Flatpickr) */
 .flatpickr-calendar {
-  z-index: 10000 !important;
+  z-index: 100000 !important;
   width: min(320px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   padding: 8px;
@@ -208,7 +210,15 @@
   border-color: #a28d5b;
 }
 .flatpickr-months .flatpickr-prev-month,
-.flatpickr-months .flatpickr-next-month { color: #756747; fill: #756747; }
+.flatpickr-months .flatpickr-next-month {
+  z-index: 10006;
+  color: #756747;
+  fill: #756747;
+  pointer-events: auto !important;
+  cursor: pointer;
+}
+.flatpickr-months .flatpickr-prev-month svg,
+.flatpickr-months .flatpickr-next-month svg { pointer-events: none; }
 .flatpickr-months .flatpickr-prev-month:hover svg,
 .flatpickr-months .flatpickr-next-month:hover svg { fill: #a28d5b; }
 html.dark .flatpickr-calendar {

@@ -15,6 +15,7 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
   const toInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const monthNavigationCleanup: (() => void)[] = [];
     const dateInput = dateInputRef.current;
     if (!dateInput) return;
 
@@ -63,6 +64,37 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
       },
       onReady: (_dates, _dateString, instance) => {
         instance.jumpToDate(new Date(`${to}T12:00:00`));
+
+        const monthControls = [
+          { selector: ".flatpickr-prev-month", delta: -1, label: "Mes anterior" },
+          { selector: ".flatpickr-next-month", delta: 1, label: "Mes siguiente" },
+        ];
+
+        for (const control of monthControls) {
+          const button = instance.calendarContainer.querySelector<HTMLElement>(control.selector);
+          if (!button) continue;
+
+          button.setAttribute("role", "button");
+          button.setAttribute("tabindex", "0");
+          button.setAttribute("aria-label", control.label);
+
+          const changeMonth = (event: Event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            instance.changeMonth(control.delta);
+          };
+          const changeMonthByKeyboard = (event: KeyboardEvent) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            changeMonth(event);
+          };
+
+          button.addEventListener("mousedown", changeMonth);
+          button.addEventListener("keydown", changeMonthByKeyboard);
+          monthNavigationCleanup.push(() => {
+            button.removeEventListener("mousedown", changeMonth);
+            button.removeEventListener("keydown", changeMonthByKeyboard);
+          });
+        }
       },
       onChange: (dates, _dateString, instance) => {
         if (fromInputRef.current) {
@@ -90,6 +122,7 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
     form?.addEventListener("submit", validateRange);
     return () => {
       form?.removeEventListener("submit", validateRange);
+      monthNavigationCleanup.forEach((cleanup) => cleanup());
       picker.destroy();
     };
   }, [from, to]);
