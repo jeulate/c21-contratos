@@ -3,5 +3,5 @@ import { getSession } from "@/lib/auth";
 
 export default async function Home() {
   const s = await getSession();
-  redirect(!s ? "/login" : s.role === "asesor" ? "/contratos" : "/dashboard");
+  redirect(!s ? "/login" : "/dashboard");
 }
