@@ -70,6 +70,9 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
       onMonthChange: (_dates, _dateString, instance) => {
         updateMonthPicker(instance);
       },
+      onYearChange: (_dates, _dateString, instance) => {
+        updateMonthPicker(instance);
+      },
       onChange: (dates, _dateString, instance) => {
         if (fromInputRef.current) {
           fromInputRef.current.value = dates[0] ? instance.formatDate(dates[0], "Y-m-d") : "";
@@ -134,11 +137,18 @@ function updateMonthPicker(instance: Instance) {
   if (!picker || !trigger) return;
 
   const selectedMonth = instance.currentMonth;
+  const configuredMaxDate = instance.config.maxDate;
+  const latestAllowedDate = configuredMaxDate instanceof Date
+    ? configuredMaxDate
+    : new Date(`${String(configuredMaxDate).slice(0, 10)}T12:00:00`);
   trigger.querySelector("span")!.textContent = monthNames[selectedMonth];
   picker.querySelectorAll<HTMLButtonElement>("[data-month]").forEach((button) => {
-    const selected = Number(button.dataset.month) === selectedMonth;
+    const month = Number(button.dataset.month);
+    const selected = month === selectedMonth;
+    const monthStart = new Date(instance.currentYear, month, 1, 12);
     button.setAttribute("aria-selected", String(selected));
     button.classList.toggle("is-selected", selected);
+    button.disabled = monthStart > latestAllowedDate;
   });
 }
 
@@ -174,10 +184,21 @@ function installMonthPicker(instance: Instance) {
     option.dataset.month = String(index);
     option.setAttribute("role", "option");
     option.addEventListener("click", () => {
-      instance.jumpToDate(new Date(instance.currentYear, index, 1), true);
+      const start = new Date(instance.currentYear, index, 1, 12);
+      const monthEnd = new Date(instance.currentYear, index + 1, 0, 12);
+      const configuredMaxDate = instance.config.maxDate;
+      const latestAllowedDate = configuredMaxDate instanceof Date
+        ? configuredMaxDate
+        : new Date(`${String(configuredMaxDate).slice(0, 10)}T12:00:00`);
+
+      if (option.disabled || start > latestAllowedDate) return;
+
+      const end = monthEnd > latestAllowedDate ? latestAllowedDate : monthEnd;
+      instance.setDate([start, end], true);
       menu.hidden = true;
       trigger.setAttribute("aria-expanded", "false");
       trigger.focus();
+      instance.input.form?.requestSubmit();
     });
     menu.append(option);
   });
