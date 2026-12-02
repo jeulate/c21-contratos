@@ -8,10 +8,9 @@ import { Spanish } from "flatpickr/dist/l10n/es.js";
 type DashboardDateRangePickerProps = {
   from: string;
   to: string;
-  maxDate: string;
 };
 
-export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRangePickerProps) {
+export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerProps) {
   const dateInputRef = useRef<HTMLInputElement>(null);
   const fromInputRef = useRef<HTMLInputElement>(null);
   const toInputRef = useRef<HTMLInputElement>(null);
@@ -30,7 +29,6 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
         new Date(`${from}T12:00:00`),
         new Date(`${to}T12:00:00`),
       ],
-      maxDate,
       monthSelectorType: "static",
       static: false,
       appendTo: document.body,
@@ -65,7 +63,7 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
         calendar.style.top = `${top}px`;
       },
       onReady: (_dates, _dateString, instance) => {
-        installMonthPicker(instance, maxDate);
+        installMonthPicker(instance);
       },
       onMonthChange: (_dates, _dateString, instance) => {
         updateMonthPicker(instance);
@@ -101,11 +99,11 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
       form?.removeEventListener("submit", validateRange);
       picker.destroy();
     };
-  }, [from, to, maxDate]);
+  }, [from, to]);
 
   return (
     <>
-      <div className="min-w-0">
+      <div className="w-full min-w-0 sm:max-w-[360px]">
         <label className="label" htmlFor="dashboard-date-range">Periodo</label>
         <div className="relative">
           <input
@@ -131,33 +129,23 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
 
 const monthNames = Spanish.months.longhand;
 
-function parseLocalIsoDate(value: string) {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
-  if (!match) return new Date(Number.NaN);
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
-}
-
 function updateMonthPicker(instance: Instance) {
   const picker = instance.calendarContainer.querySelector<HTMLElement>(".c21-month-picker");
   const trigger = picker?.querySelector<HTMLButtonElement>(".c21-month-picker-trigger");
   if (!picker || !trigger) return;
 
   const selectedMonth = instance.currentMonth;
-  const maxDate = instance.calendarContainer.dataset.maxDate;
-  const latestAllowedDate = parseLocalIsoDate(maxDate ?? "");
   trigger.querySelector("span")!.textContent = monthNames[selectedMonth];
   picker.querySelectorAll<HTMLButtonElement>("[data-month]").forEach((button) => {
     const month = Number(button.dataset.month);
     const selected = month === selectedMonth;
-    const monthStart = new Date(instance.currentYear, month, 1, 12);
     button.setAttribute("aria-selected", String(selected));
     button.classList.toggle("is-selected", selected);
-    button.disabled = monthStart > latestAllowedDate;
+    button.disabled = false;
   });
 }
 
-function installMonthPicker(instance: Instance, maxDate: string) {
-  instance.calendarContainer.dataset.maxDate = maxDate;
+function installMonthPicker(instance: Instance) {
   const header = instance.calendarContainer.querySelector<HTMLElement>(".flatpickr-current-month");
   const monthLabel = header?.querySelector<HTMLElement>(".cur-month");
   const yearInput = header?.querySelector<HTMLElement>(".numInputWrapper");
@@ -191,13 +179,8 @@ function installMonthPicker(instance: Instance, maxDate: string) {
     option.addEventListener("click", () => {
       const start = new Date(instance.currentYear, index, 1, 12);
       const monthEnd = new Date(instance.currentYear, index + 1, 0, 12);
-      const configuredMaxDate = instance.calendarContainer.dataset.maxDate;
-      const latestAllowedDate = parseLocalIsoDate(configuredMaxDate ?? "");
 
-      if (option.disabled || start > latestAllowedDate) return;
-
-      const end = monthEnd > latestAllowedDate ? latestAllowedDate : monthEnd;
-      instance.setDate([start, end], true);
+      instance.setDate([start, monthEnd], true);
       menu.hidden = true;
       trigger.setAttribute("aria-expanded", "false");
       trigger.focus();

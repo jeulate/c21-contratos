@@ -169,7 +169,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const query = await searchParams;
   const today = boliviaDate(new Date());
   const currentMonth = `${today.slice(0, 7)}-01`;
-  const period = ["week", "month", "year"].includes(query.period ?? "") ? query.period! : "month";
+  const period = ["week", "month", "year"].includes(query.period ?? "") ? query.period! : "year";
   const hasCustomRange = Boolean(query.from || query.to);
   const presetFrom = period === "week" ? shiftDate(today, -6) : period === "year" ? `${today.slice(0, 4)}-01-01` : currentMonth;
   let from = isDateInput(query.from) ? query.from : presetFrom;
@@ -247,10 +247,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <a href={`/api/export?format=xlsx&from=${from}&to=${to}`} className="btn-ghost inline-flex items-center justify-center gap-2" aria-label="Exportar el reporte filtrado a Excel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></svg>Exportar XLSX</a>
           </div>
         </div>
-        <form method="get" className="grid min-w-0 gap-3 bg-stone-50/70 p-4 dark:bg-carbon-950/50 sm:grid-cols-[minmax(170px,1fr)_minmax(170px,1fr)_auto] sm:items-end sm:px-6" autoComplete="off">
+        <form method="get" className="flex min-w-0 flex-wrap items-end gap-3 bg-stone-50/70 p-4 dark:bg-carbon-950/50 sm:px-6" autoComplete="off">
           <input type="hidden" name="period" value="custom" />
-          <DashboardDateRangePicker from={from} to={to} maxDate={today} />
-          <button type="submit" className="btn-ghost h-[42px] w-full gap-2 sm:w-auto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>Filtrar fechas</button>
+          <DashboardDateRangePicker from={from} to={to} />
+          <button type="submit" className="btn-ghost h-[42px] w-full gap-2 px-5 sm:w-auto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>Filtrar fechas</button>
           {rangeError && <p role="alert" className="text-sm text-red-600 dark:text-red-300 sm:self-center">{rangeError}</p>}
         </form>
         <div className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
