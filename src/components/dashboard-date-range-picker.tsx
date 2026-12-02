@@ -31,10 +31,11 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
       ],
       maxDate,
       monthSelectorType: "static",
-      static: true,
+      static: false,
+      appendTo: document.body,
       animate: true,
       disableMobile: true,
-      position: "below left",
+      position: "auto left",
       onChange: (dates, _dateString, instance) => {
         if (fromInputRef.current) {
           fromInputRef.current.value = dates[0] ? instance.formatDate(dates[0], "Y-m-d") : "";
