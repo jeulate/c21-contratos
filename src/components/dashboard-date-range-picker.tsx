@@ -65,7 +65,7 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
         calendar.style.top = `${top}px`;
       },
       onReady: (_dates, _dateString, instance) => {
-        installMonthPicker(instance);
+        installMonthPicker(instance, maxDate);
       },
       onMonthChange: (_dates, _dateString, instance) => {
         updateMonthPicker(instance);
@@ -131,16 +131,20 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
 
 const monthNames = Spanish.months.longhand;
 
+function parseLocalIsoDate(value: string) {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  if (!match) return new Date(Number.NaN);
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+}
+
 function updateMonthPicker(instance: Instance) {
   const picker = instance.calendarContainer.querySelector<HTMLElement>(".c21-month-picker");
   const trigger = picker?.querySelector<HTMLButtonElement>(".c21-month-picker-trigger");
   if (!picker || !trigger) return;
 
   const selectedMonth = instance.currentMonth;
-  const configuredMaxDate = instance.config.maxDate;
-  const latestAllowedDate = configuredMaxDate instanceof Date
-    ? configuredMaxDate
-    : new Date(`${String(configuredMaxDate).slice(0, 10)}T12:00:00`);
+  const maxDate = instance.calendarContainer.dataset.maxDate;
+  const latestAllowedDate = parseLocalIsoDate(maxDate ?? "");
   trigger.querySelector("span")!.textContent = monthNames[selectedMonth];
   picker.querySelectorAll<HTMLButtonElement>("[data-month]").forEach((button) => {
     const month = Number(button.dataset.month);
@@ -152,7 +156,8 @@ function updateMonthPicker(instance: Instance) {
   });
 }
 
-function installMonthPicker(instance: Instance) {
+function installMonthPicker(instance: Instance, maxDate: string) {
+  instance.calendarContainer.dataset.maxDate = maxDate;
   const header = instance.calendarContainer.querySelector<HTMLElement>(".flatpickr-current-month");
   const monthLabel = header?.querySelector<HTMLElement>(".cur-month");
   const yearInput = header?.querySelector<HTMLElement>(".numInputWrapper");
@@ -186,10 +191,8 @@ function installMonthPicker(instance: Instance) {
     option.addEventListener("click", () => {
       const start = new Date(instance.currentYear, index, 1, 12);
       const monthEnd = new Date(instance.currentYear, index + 1, 0, 12);
-      const configuredMaxDate = instance.config.maxDate;
-      const latestAllowedDate = configuredMaxDate instanceof Date
-        ? configuredMaxDate
-        : new Date(`${String(configuredMaxDate).slice(0, 10)}T12:00:00`);
+      const configuredMaxDate = instance.calendarContainer.dataset.maxDate;
+      const latestAllowedDate = parseLocalIsoDate(configuredMaxDate ?? "");
 
       if (option.disabled || start > latestAllowedDate) return;
 
