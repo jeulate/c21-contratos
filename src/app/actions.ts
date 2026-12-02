@@ -47,7 +47,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
     path: "/",
     maxAge: 60 * 60 * 8,
   });
-  redirect(user.role === "asesor" ? "/contratos" : "/dashboard");
+  redirect("/dashboard");
 }
 
 export async function logout() {

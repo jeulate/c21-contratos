@@ -71,7 +71,7 @@ export function AdvisorDashboard({ advisorName, contracts }: { advisorName: stri
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-700 dark:text-gold-300">Century 21 · gestión</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-3xl">Bienvenido, {advisorName}</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-3xl">Hola, {advisorName}</h1>
           <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">Este es el resumen de tus contratos y próximos vencimientos.</p>
         </div>
         <Link href="/contratos/nuevo" className="btn inline-flex w-full items-center justify-center gap-2 sm:w-auto">
