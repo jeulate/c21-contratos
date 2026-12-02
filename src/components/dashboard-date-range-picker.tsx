@@ -30,12 +30,36 @@ export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRan
         new Date(`${to}T12:00:00`),
       ],
       maxDate,
-      monthSelectorType: "static",
+      monthSelectorType: "dropdown",
       static: false,
       appendTo: document.body,
       animate: true,
       disableMobile: true,
-      position: "auto left",
+      position: (instance, positionElement) => {
+        const anchor = positionElement ?? instance.input;
+        const bounds = anchor.getBoundingClientRect();
+        const calendar = instance.calendarContainer;
+        const calendarHeight = calendar.offsetHeight || 320;
+        const calendarWidth = calendar.offsetWidth || 320;
+        const pageX = window.scrollX;
+        const pageY = window.scrollY;
+        const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+        const desiredLeft = pageX + bounds.left;
+        const minLeft = pageX + 12;
+        const maxLeft = Math.max(minLeft, pageX + viewportWidth - calendarWidth - 12);
+        const left = Math.min(Math.max(desiredLeft, minLeft), maxLeft);
+        const showAbove = bounds.top >= calendarHeight + 16;
+        const top = pageY + (showAbove ? bounds.top - calendarHeight - 8 : bounds.bottom + 8);
+
+        calendar.classList.toggle("arrowTop", !showAbove);
+        calendar.classList.toggle("arrowBottom", showAbove);
+        calendar.classList.toggle("arrowRight", left < desiredLeft);
+        calendar.classList.toggle("arrowLeft", left >= desiredLeft);
+        calendar.classList.remove("arrowCenter");
+        calendar.style.left = `${left}px`;
+        calendar.style.right = "auto";
+        calendar.style.top = `${top}px`;
+      },
       onChange: (dates, _dateString, instance) => {
         if (fromInputRef.current) {
           fromInputRef.current.value = dates[0] ? instance.formatDate(dates[0], "Y-m-d") : "";
