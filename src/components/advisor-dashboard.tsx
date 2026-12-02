@@ -1,0 +1,136 @@
+import Link from "next/link";
+import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
+import { typeLabel } from "@/lib/contract-types";
+import type { Contract } from "@/lib/contracts";
+
+const timeZone = "America/La_Paz";
+
+function boliviaDate(value: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function shiftDate(date: string, amount: number) {
+  const shifted = new Date(`${date}T12:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + amount);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("es-BO", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function SummaryCard({ title, value, hint, icon }: { title: string; value: number; hint: string; icon: "contracts" | "review" | "calendar" }) {
+  const iconPaths = {
+    contracts: <><path d="M7 3.75h7l4 4v12.5A1.75 1.75 0 0 1 16.25 22h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
+    review: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    calendar: <><rect x="3.5" y="5" width="17" height="16" rx="2" /><path d="M7.5 3v4M16.5 3v4M4 9.5h16" /></>,
+  };
+  return (
+    <section className="panel relative min-w-0 overflow-hidden p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm font-medium text-ink-mute dark:text-carbon-400">{title}</p>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">{iconPaths[icon]}</svg>
+        </span>
+      </div>
+      <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums text-ink dark:text-white">{value}</p>
+      <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{hint}</p>
+      <span aria-hidden="true" className="absolute -bottom-8 -right-5 h-24 w-24 rounded-full bg-gold-100/50 blur-2xl dark:bg-gold-500/10" />
+    </section>
+  );
+}
+
+export function AdvisorDashboard({ advisorName, contracts }: { advisorName: string; contracts: Contract[] }) {
+  const today = boliviaDate(new Date());
+  const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
+  const upcoming = contracts
+    .filter((contract) => contract.estado !== "anulado")
+    .map((contract) => ({
+      contract,
+      expiration: contractExpirationDate(contract.fecha, contract.vigenciaCantidad, contract.vigenciaUnidad),
+    }))
+    .filter((item): item is { contract: Contract; expiration: string } => Boolean(item.expiration && item.expiration >= today && item.expiration <= expiryThrough))
+    .sort((a, b) => a.expiration.localeCompare(b.expiration) || a.contract.cliente.localeCompare(b.contract.cliente));
+  const visibleUpcoming = upcoming.slice(0, 4);
+  const pendingReview = contracts.filter((contract) => contract.estado === "revision").length;
+
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-700 dark:text-gold-300">Century 21 · gestión</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-3xl">Hola, {advisorName}</h1>
+          <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">Este es el resumen de tus contratos y próximos vencimientos.</p>
+        </div>
+        <Link href="/contratos/nuevo" className="btn inline-flex w-full items-center justify-center gap-2 sm:w-auto">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m-7-7h14" /></svg>
+          Crear contrato
+        </Link>
+      </header>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <SummaryCard title="Contratos creados" value={contracts.length} hint="Total de contratos de tu oficina creados por ti" icon="contracts" />
+        <SummaryCard title="Pendientes de revisión" value={pendingReview} hint="Contratos que esperan revisión legal" icon="review" />
+        <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
+      </div>
+
+      <section className="panel overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <h2 className="text-base font-semibold text-ink dark:text-white">Próximos vencimientos</h2>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Contratos que vencen en los próximos {UPCOMING_EXPIRY_WINDOW_DAYS} días</p>
+          </div>
+          <Link href="/contratos" className="text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ir a mis contratos →</Link>
+        </div>
+
+        {visibleUpcoming.length > 0 ? (
+          <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
+            {visibleUpcoming.map(({ contract, expiration }) => (
+              <li key={contract.id}>
+                <Link href={`/contratos/${contract.id}`} className="flex flex-col gap-3 px-5 py-4 transition hover:bg-gold-50/50 dark:hover:bg-carbon-800/50 sm:flex-row sm:items-center sm:gap-5 sm:px-6">
+                  <time dateTime={expiration} className="w-full shrink-0 text-sm font-semibold tabular-nums text-ink-mute dark:text-carbon-300 sm:w-32">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-gold-700 dark:text-gold-300">Vence</span>
+                    <span className="mt-1 block text-ink dark:text-white">{formatDate(expiration)}</span>
+                  </time>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink dark:text-white">{typeLabel(contract.tipo)}</span>
+                    <span className="mt-1 block truncate text-xs text-ink-mute dark:text-carbon-400">Cliente: {contract.cliente}</span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-300">
+                    Ver contrato
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="px-5 py-12 text-center sm:px-6">
+            <p className="text-sm font-medium text-ink dark:text-white">No tienes contratos próximos a vencer.</p>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los contratos con vigencia registrada aparecerán aquí hasta 30 días antes de su vencimiento.</p>
+          </div>
+        )}
+
+        {upcoming.length > visibleUpcoming.length && (
+          <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-4 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6">
+            <Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">
+              Ver los {upcoming.length - visibleUpcoming.length} vencimientos restantes en contratos
+            </Link>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
