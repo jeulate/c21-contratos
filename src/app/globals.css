@@ -94,6 +94,13 @@
   border-radius: 6px;
   padding: 2px 5px;
 }
+.flatpickr-months,
+.flatpickr-months .flatpickr-month {
+  overflow: visible !important;
+}
+.flatpickr-current-month .c21-month-picker-menu {
+  z-index: 10002;
+}
 .flatpickr-current-month .flatpickr-monthDropdown-months:focus-visible {
   outline: 2px solid #beaf87;
   outline-offset: 2px;
