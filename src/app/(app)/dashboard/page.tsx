@@ -5,6 +5,7 @@ import { listContracts, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
+import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { listUsers } from "@/lib/users";
@@ -164,8 +165,12 @@ function AdvisorAvatar({ src, name }: { src?: string; name: string }) {
 }
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string }> }) {
-  const session = await requireSession(["admin", "administrativo", "legal"]);
+  const session = await requireSession(["admin", "administrativo", "legal", "asesor"]);
   return withSessionTenant(session, async () => {
+  if (session.role === "asesor") {
+    const contracts = await listContracts({ asesor: session.username });
+    return <AdvisorDashboard advisorName={session.name} contracts={contracts} />;
+  }
   const query = await searchParams;
   const today = boliviaDate(new Date());
   const currentMonth = `${today.slice(0, 7)}-01`;

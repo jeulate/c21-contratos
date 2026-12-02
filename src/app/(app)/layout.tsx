@@ -7,7 +7,7 @@ import { getOffice } from "@/lib/offices";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const links = [
-    ...(isStaff(session) ? [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" as const }] : []),
+    ...(isStaff(session) || session.role === "asesor" ? [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" as const }] : []),
     { href: "/contratos", label: "Contratos", icon: "contracts" as const },
     ...(session.role !== "legal" ? [{ href: "/contratos/nuevo", label: "Nuevo contrato", icon: "new" as const }] : []),
     ...(session.role === "asesor" ? [{ href: "/perfil", label: "Mi perfil", icon: "users" as const }] : []),
