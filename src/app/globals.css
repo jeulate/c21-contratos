@@ -102,6 +102,68 @@
   color: #252526;
   background: #fff;
 }
+.flatpickr-current-month .cur-month[hidden] { display: none; }
+.flatpickr-current-month .c21-month-picker {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.flatpickr-current-month .c21-month-picker-trigger {
+  display: inline-flex;
+  min-width: 116px;
+  height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 9px;
+  border: 1px solid #d6d3d1;
+  border-radius: 7px;
+  background: #fff;
+  color: #252526;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.flatpickr-current-month .c21-month-picker-trigger:focus-visible {
+  outline: 2px solid #beaf87;
+  outline-offset: 2px;
+}
+.c21-month-picker-trigger svg { width: 15px; height: 15px; flex: none; }
+.c21-month-picker-menu {
+  position: absolute;
+  z-index: 10002;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  width: 258px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid #d6d3d1;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgb(37 37 38 / 18%);
+}
+.c21-month-picker-menu[hidden] { display: none; }
+.c21-month-picker-option {
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #252526;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.c21-month-picker-option:hover,
+.c21-month-picker-option:focus-visible,
+.c21-month-picker-option.is-selected {
+  outline: none;
+  background: #beaf87;
+  color: #252526;
+}
 .flatpickr-day { color: #252526; border-radius: 8px; }
 .flatpickr-day.today { border-color: #a28d5b; }
 .flatpickr-day:hover,
@@ -153,6 +215,23 @@ html.dark .flatpickr-day.endRange,
 html.dark .flatpickr-day.selected:hover,
 html.dark .flatpickr-day.startRange:hover,
 html.dark .flatpickr-day.endRange:hover { color: #252526; background: #beaf87; border-color: #a28d5b; }
+html.dark .flatpickr-current-month .c21-month-picker-trigger {
+  border-color: #55565a;
+  background: #252526;
+  color: #f5f3ed;
+}
+html.dark .c21-month-picker-menu {
+  border-color: #55565a;
+  background: #252526;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+}
+html.dark .c21-month-picker-option { color: #f5f3ed; }
+html.dark .c21-month-picker-option:hover,
+html.dark .c21-month-picker-option:focus-visible,
+html.dark .c21-month-picker-option.is-selected {
+  background: #beaf87;
+  color: #252526;
+}
 html.dark .flatpickr-current-month .flatpickr-monthDropdown-month option {
   color: #f5f3ed;
   background: #252526;
