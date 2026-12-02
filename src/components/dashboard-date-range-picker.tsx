@@ -88,10 +88,10 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
             changeMonth(event);
           };
 
-          button.addEventListener("mousedown", changeMonth);
+          button.addEventListener("click", changeMonth);
           button.addEventListener("keydown", changeMonthByKeyboard);
           monthNavigationCleanup.push(() => {
-            button.removeEventListener("mousedown", changeMonth);
+            button.removeEventListener("click", changeMonth);
             button.removeEventListener("keydown", changeMonthByKeyboard);
           });
         }
