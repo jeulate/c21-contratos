@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { Instance } from "flatpickr/dist/types/instance";
 import flatpickr from "flatpickr";
 import { Spanish } from "flatpickr/dist/l10n/es.js";
 
@@ -63,13 +62,7 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
         calendar.style.top = `${top}px`;
       },
       onReady: (_dates, _dateString, instance) => {
-        installMonthPicker(instance);
-      },
-      onMonthChange: (_dates, _dateString, instance) => {
-        updateMonthPicker(instance);
-      },
-      onYearChange: (_dates, _dateString, instance) => {
-        updateMonthPicker(instance);
+        instance.jumpToDate(new Date(`${to}T12:00:00`));
       },
       onChange: (dates, _dateString, instance) => {
         if (fromInputRef.current) {
@@ -125,82 +118,4 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
       <input ref={toInputRef} type="hidden" name="to" defaultValue={to} />
     </>
   );
-}
-
-const monthNames = Spanish.months.longhand;
-
-function updateMonthPicker(instance: Instance) {
-  const picker = instance.calendarContainer.querySelector<HTMLElement>(".c21-month-picker");
-  const trigger = picker?.querySelector<HTMLButtonElement>(".c21-month-picker-trigger");
-  if (!picker || !trigger) return;
-
-  const selectedMonth = instance.currentMonth;
-  trigger.querySelector("span")!.textContent = monthNames[selectedMonth];
-  picker.querySelectorAll<HTMLButtonElement>("[data-month]").forEach((button) => {
-    const month = Number(button.dataset.month);
-    const selected = month === selectedMonth;
-    button.setAttribute("aria-selected", String(selected));
-    button.classList.toggle("is-selected", selected);
-    button.disabled = false;
-  });
-}
-
-function installMonthPicker(instance: Instance) {
-  const header = instance.calendarContainer.querySelector<HTMLElement>(".flatpickr-current-month");
-  const monthLabel = header?.querySelector<HTMLElement>(".cur-month");
-  const yearInput = header?.querySelector<HTMLElement>(".numInputWrapper");
-  if (!header || !monthLabel || !yearInput || header.querySelector(".c21-month-picker")) return;
-
-  monthLabel.hidden = true;
-  const picker = document.createElement("div");
-  picker.className = "c21-month-picker";
-
-  const trigger = document.createElement("button");
-  trigger.className = "c21-month-picker-trigger";
-  trigger.type = "button";
-  trigger.setAttribute("aria-haspopup", "listbox");
-  trigger.setAttribute("aria-expanded", "false");
-  trigger.setAttribute("aria-label", "Seleccionar mes");
-  trigger.innerHTML = `<span></span><svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-  const menu = document.createElement("div");
-  menu.className = "c21-month-picker-menu";
-  menu.setAttribute("role", "listbox");
-  menu.setAttribute("aria-label", "Meses del año");
-  menu.hidden = true;
-
-  monthNames.forEach((month, index) => {
-    const option = document.createElement("button");
-    option.className = "c21-month-picker-option";
-    option.type = "button";
-    option.textContent = month;
-    option.dataset.month = String(index);
-    option.setAttribute("role", "option");
-    option.addEventListener("click", () => {
-      const start = new Date(instance.currentYear, index, 1, 12);
-      const monthEnd = new Date(instance.currentYear, index + 1, 0, 12);
-
-      instance.setDate([start, monthEnd], true);
-      menu.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      trigger.focus();
-      instance.input.form?.requestSubmit();
-    });
-    menu.append(option);
-  });
-
-  trigger.addEventListener("click", () => {
-    menu.hidden = !menu.hidden;
-    trigger.setAttribute("aria-expanded", String(!menu.hidden));
-  });
-  trigger.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      menu.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-    }
-  });
-
-  picker.append(trigger, menu);
-  header.insertBefore(picker, yearInput);
-  updateMonthPicker(instance);
 }

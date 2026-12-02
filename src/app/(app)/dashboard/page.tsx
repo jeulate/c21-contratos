@@ -169,7 +169,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const query = await searchParams;
   const today = boliviaDate(new Date());
   const currentMonth = `${today.slice(0, 7)}-01`;
-  const period = ["week", "month", "year"].includes(query.period ?? "") ? query.period! : "year";
+  const period = ["week", "month", "year", "custom"].includes(query.period ?? "") ? query.period! : "year";
   const hasCustomRange = Boolean(query.from || query.to);
   const presetFrom = period === "week" ? shiftDate(today, -6) : period === "year" ? `${today.slice(0, 4)}-01-01` : currentMonth;
   let from = isDateInput(query.from) ? query.from : presetFrom;
