@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import flatpickr from "flatpickr";
+import { Spanish } from "flatpickr/dist/l10n/es.js";
+
+type DashboardDateRangePickerProps = {
+  from: string;
+  to: string;
+  maxDate: string;
+};
+
+export function DashboardDateRangePicker({ from, to, maxDate }: DashboardDateRangePickerProps) {
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const fromInputRef = useRef<HTMLInputElement>(null);
+  const toInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const dateInput = dateInputRef.current;
+    if (!dateInput) return;
+
+    const form = dateInput.closest("form");
+    const picker = flatpickr(dateInput, {
+      mode: "range",
+      locale: Spanish,
+      dateFormat: "d/m/Y",
+      ariaDateFormat: "d/m/Y",
+      defaultDate: [
+        new Date(`${from}T12:00:00`),
+        new Date(`${to}T12:00:00`),
+      ],
+      maxDate,
+      monthSelectorType: "static",
+      static: true,
+      animate: true,
+      disableMobile: true,
+      position: "below left",
+      onChange: (dates, _dateString, instance) => {
+        if (fromInputRef.current) {
+          fromInputRef.current.value = dates[0] ? instance.formatDate(dates[0], "Y-m-d") : "";
+        }
+        if (toInputRef.current) {
+          toInputRef.current.value = dates[1] ? instance.formatDate(dates[1], "Y-m-d") : "";
+        }
+        dateInput.setCustomValidity("");
+      },
+    });
+
+    const validateRange = (event: Event) => {
+      if (picker.selectedDates.length === 2) {
+        dateInput.setCustomValidity("");
+        return;
+      }
+
+      event.preventDefault();
+      dateInput.setCustomValidity("Selecciona una fecha inicial y una fecha final.");
+      dateInput.reportValidity();
+      picker.open();
+    };
+
+    form?.addEventListener("submit", validateRange);
+    return () => {
+      form?.removeEventListener("submit", validateRange);
+      picker.destroy();
+    };
+  }, [from, to, maxDate]);
+
+  return (
+    <>
+      <div className="min-w-0">
+        <label className="label" htmlFor="dashboard-date-range">Periodo</label>
+        <div className="relative">
+          <input
+            ref={dateInputRef}
+            id="dashboard-date-range"
+            type="text"
+            className="input h-[42px] w-full cursor-pointer pr-10"
+            placeholder="Selecciona un rango de fechas"
+            autoComplete="off"
+            readOnly
+            aria-label="Seleccionar rango de fechas"
+          />
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gold-700 dark:text-gold-300">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8 3v3m8-3v3M4 9h16M6 5h12a2 2 0 0 1 2 2v12H4V7a2 2 0 0 1 2-2Z" />
+          </svg>
+        </div>
+      </div>
+      <input ref={fromInputRef} type="hidden" name="from" defaultValue={from} />
+      <input ref={toInputRef} type="hidden" name="to" defaultValue={to} />
+    </>
+  );
+}

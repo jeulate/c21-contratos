@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
+import "flatpickr/dist/flatpickr.min.css";
 import "./globals.css";
 
 const outfit = Outfit({

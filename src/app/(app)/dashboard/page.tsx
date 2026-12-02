@@ -4,6 +4,7 @@ import { requireSession, withSessionTenant } from "@/lib/auth";
 import { listContracts, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
+import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { listUsers } from "@/lib/users";
@@ -248,8 +249,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
         <form method="get" className="grid min-w-0 gap-3 bg-stone-50/70 p-4 dark:bg-carbon-950/50 sm:grid-cols-[minmax(170px,1fr)_minmax(170px,1fr)_auto] sm:items-end sm:px-6" autoComplete="off">
           <input type="hidden" name="period" value="custom" />
-          <div><label className="label" htmlFor="dashboard-from">Desde</label><input className="input min-w-40" id="dashboard-from" name="from" type="date" value={from} max={today} autoComplete="off" required /></div>
-          <div><label className="label" htmlFor="dashboard-to">Hasta</label><input className="input min-w-40" id="dashboard-to" name="to" type="date" value={to} min={from} max={today} autoComplete="off" required /></div>
+          <DashboardDateRangePicker from={from} to={to} maxDate={today} />
           <button type="submit" className="btn-ghost h-[42px] w-full gap-2 sm:w-auto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>Filtrar fechas</button>
           {rangeError && <p role="alert" className="text-sm text-red-600 dark:text-red-300 sm:self-center">{rangeError}</p>}
         </form>

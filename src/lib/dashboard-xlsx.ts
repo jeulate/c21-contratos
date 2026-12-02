@@ -109,8 +109,8 @@ function drawingXml() {
 export async function buildDashboardXlsx(input: DashboardXlsxInput) {
   const activity = input.activity.length ? input.activity : [{ label: "Sin datos", created: 0, signed: 0 }];
   const statuses = input.statuses.length ? input.statuses : [{ key: "sin-datos", label: "Sin datos", count: 0, color: "#CBD5E1" }];
-  const startActivity = 13;
-  const startStatuses = 13;
+  const startActivity = 14;
+  const startStatuses = 14;
   const summaryRows: CellValue[][] = [
     ["Dashboard de contratos · Century 21"],
     ["Periodo", `${input.from} — ${input.to}`],
