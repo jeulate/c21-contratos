@@ -4,6 +4,7 @@ import { requireSession, withSessionTenant } from "@/lib/auth";
 import { listContracts, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
+import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { listUsers } from "@/lib/users";
@@ -69,12 +70,12 @@ function MetricIcon({ kind }: { kind: "documents" | "signed" | "review" | "money
 
 function MetricCard({ label, value, sub, kind, detail }: { label: string; value: string | number; sub: string; kind: "documents" | "signed" | "review" | "money" | "expiry"; detail?: string }) {
   return (
-    <section className="panel relative overflow-hidden p-5 sm:p-6">
+    <section className="panel relative flex min-h-36 min-w-0 flex-col justify-center overflow-hidden p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-ink-mute dark:text-carbon-400">{label}</p>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300"><MetricIcon kind={kind} /></span>
       </div>
-      <p className="mt-4 text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-[28px]">{value}</p>
+      <p className="mt-3 break-words text-xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-2xl">{value}</p>
       <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{sub}</p>
       {detail && <p className="mt-3 text-xs tabular-nums text-ink-soft dark:text-carbon-300">{detail}</p>}
       <span aria-hidden="true" className="absolute -bottom-8 -right-5 h-24 w-24 rounded-full bg-gold-100/50 blur-2xl dark:bg-gold-500/10" />
@@ -91,7 +92,7 @@ function TrendChart({ data }: { data: { label: string; created: number; signed: 
   const guideValues = [0, Math.ceil(max / 2), max];
 
   return (
-    <section className="panel min-w-0 p-5 sm:p-6">
+    <section className="panel min-h-[330px] min-w-0 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-sm font-semibold text-ink dark:text-white">Actividad de contratos</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Registros y firmas a lo largo del periodo</p></div>
         <div className="flex gap-4 text-xs text-ink-mute dark:text-carbon-400"><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-gold-500" />Registrados</span><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-slate-500" />Firmados</span></div>
@@ -114,7 +115,7 @@ function TrendChart({ data }: { data: { label: string; created: number; signed: 
 }
 
 function StatusChart({ data }: { data: [string, number][] }) {
-  const colors: Record<string, string> = { revision: "#BEAF87", firmado: "#1f9d77", observado: "#d76b67", borrador: "#8792a2", anulado: "#6b7280" };
+  const colors: Record<string, string> = { revision: "#BEAF87", firmado: "#1f9d77", observado: "#d76b67", borrador: "#8792a2", anulado: "#DC2626" };
   const total = data.reduce((sum, [, count]) => sum + count, 0);
   let accumulated = 0;
   const stops = data.map(([key, value]) => {
@@ -168,7 +169,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const query = await searchParams;
   const today = boliviaDate(new Date());
   const currentMonth = `${today.slice(0, 7)}-01`;
-  const period = ["week", "month", "year"].includes(query.period ?? "") ? query.period! : "month";
+  const period = ["week", "month", "year", "custom"].includes(query.period ?? "") ? query.period! : "year";
   const hasCustomRange = Boolean(query.from || query.to);
   const presetFrom = period === "week" ? shiftDate(today, -6) : period === "year" ? `${today.slice(0, 4)}-01-01` : currentMonth;
   let from = isDateInput(query.from) ? query.from : presetFrom;
@@ -243,17 +244,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <nav aria-label="Periodo de análisis" className="inline-flex rounded-xl bg-stone-100 p-1 dark:bg-carbon-950">
               {([["week", "Semanal"], ["month", "Mensual"], ["year", "Anual"]] as const).map(([value, label]) => <Link key={value} href={periodHref(value)} aria-current={selectedTab === value ? "page" : undefined} className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${selectedTab === value ? "bg-white text-ink shadow-sm dark:bg-carbon-800 dark:text-white" : "text-ink-mute hover:text-ink dark:text-carbon-400 dark:hover:text-white"}`}>{label}</Link>)}
             </nav>
-            <a href="/api/export" className="btn-ghost inline-flex items-center justify-center gap-2"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></svg>Exportar CSV</a>
+            <a href={`/api/export?format=xlsx&from=${from}&to=${to}`} className="btn-ghost inline-flex items-center justify-center gap-2" aria-label="Exportar el reporte filtrado a Excel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></svg>Exportar XLSX</a>
           </div>
         </div>
-        <form method="get" className="flex flex-col gap-3 bg-stone-50/70 p-4 dark:bg-carbon-950/50 sm:flex-row sm:flex-wrap sm:items-end sm:px-6">
+        <form method="get" className="flex min-w-0 flex-wrap items-end gap-3 bg-stone-50/70 p-4 dark:bg-carbon-950/50 sm:px-6" autoComplete="off">
           <input type="hidden" name="period" value="custom" />
-          <div><label className="label" htmlFor="dashboard-from">Desde</label><input className="input min-w-40" id="dashboard-from" name="from" type="date" value={from} required /></div>
-          <div><label className="label" htmlFor="dashboard-to">Hasta</label><input className="input min-w-40" id="dashboard-to" name="to" type="date" value={to} required /></div>
-          <button type="submit" className="btn-ghost h-[42px] gap-2"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>Filtrar fechas</button>
+          <DashboardDateRangePicker from={from} to={to} />
+          <button type="submit" className="btn-ghost h-[42px] w-full gap-2 px-5 sm:w-auto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>Filtrar fechas</button>
           {rangeError && <p role="alert" className="text-sm text-red-600 dark:text-red-300 sm:self-center">{rangeError}</p>}
         </form>
-        <div className="grid divide-y divide-stone-100 dark:divide-carbon-800 sm:grid-cols-2 sm:divide-x sm:divide-y-0 2xl:grid-cols-5 2xl:divide-x-0 2xl:divide-y-0">
+        <div className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           <MetricCard label="Contratos registrados" value={createdInRange.length} sub="Registrados dentro del periodo" kind="documents" />
           <MetricCard label="Firmados en el periodo" value={signedInRange.length} sub="Según fecha de aprobación legal" kind="signed" />
           <MetricCard label="En revisión" value={reviewingInRange.length} sub="Pendientes entre los registros del periodo" kind="review" />
@@ -262,7 +262,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.85fr)]">
+      <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.8fr)]">
         <TrendChart data={trend} />
         <StatusChart data={byStatus} />
       </div>
