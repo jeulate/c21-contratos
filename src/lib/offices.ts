@@ -1,6 +1,7 @@
 import { redis, runWithTenantContext } from "./redis";
 import { createOfficeStorageFolder } from "./contract-evidence";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES } from "./contract-types";
+import { setOfficeUsersAccess } from "./users";
 
 export const DEFAULT_OFFICE_ID = "oficina-rita-quiroga";
 const officesIndexKey = "offices:all";
@@ -44,16 +45,29 @@ export function isOfficeAccessActive(office: Office | null) {
   return Boolean(office && office.status === "active" && (!office.subscriptionEndsOn || office.subscriptionEndsOn >= boliviaToday()));
 }
 
+async function expireOfficeSubscription(office: Office | null) {
+  if (!office) return null;
+  if (office.status === "active" && office.subscriptionEndsOn && office.subscriptionEndsOn < boliviaToday()) {
+    const expired: Office = { ...office, status: "inactive", updatedAt: new Date().toISOString(), updatedBy: "system" };
+    await redis.global.set(officeKey(office.id), expired);
+    await setOfficeUsersAccess(office.id, false, getPlatformAdminUsername());
+    return expired;
+  }
+  if (office.status === "inactive") await setOfficeUsersAccess(office.id, false, getPlatformAdminUsername());
+  return office;
+}
+
 export async function getOffice(id: string) {
   if (!validOfficeId(id)) return null;
-  return redis.global.get<Office>(officeKey(id));
+  return expireOfficeSubscription(await redis.global.get<Office>(officeKey(id)));
 }
 
 export async function listOffices() {
   const ids = await redis.global.smembers(officesIndexKey);
   if (!ids.length) return [];
   const offices = await redis.global.mget<(Office | null)[]>(...ids.map(officeKey));
-  return offices.filter((office): office is Office => Boolean(office)).sort((a, b) => a.name.localeCompare(b.name));
+  const synchronized = await Promise.all(offices.map(expireOfficeSubscription));
+  return synchronized.filter((office): office is Office => Boolean(office)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function createOffice(input: { name: string; subscriptionEndsOn?: string }, by: string) {
@@ -87,14 +101,18 @@ export async function updateOfficeSubscription(id: string, input: { status: Offi
   const office = await getOffice(id);
   if (!office) throw new Error("No se encontró la oficina.");
   if (input.subscriptionEndsOn && !isValidSubscriptionDate(input.subscriptionEndsOn)) throw new Error("La fecha de suscripción no es válida.");
+  const status = input.status === "active" && input.subscriptionEndsOn && input.subscriptionEndsOn < boliviaToday()
+    ? "inactive"
+    : input.status;
   const next: Office = {
     ...office,
-    status: input.status,
+    status,
     subscriptionEndsOn: input.subscriptionEndsOn || undefined,
     updatedAt: new Date().toISOString(),
     updatedBy: by,
   };
   await redis.global.set(officeKey(id), next);
+  await setOfficeUsersAccess(id, status === "active", getPlatformAdminUsername());
   return next;
 }
 

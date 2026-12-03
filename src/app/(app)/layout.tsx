@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(isStaff(session) || session.role === "asesor" ? [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" as const }] : []),
     { href: "/contratos", label: "Contratos", icon: "contracts" as const },
     ...(session.role !== "legal" ? [{ href: "/contratos/nuevo", label: "Nuevo contrato", icon: "new" as const }] : []),
-    ...(session.role === "asesor" || session.role === "admin" || session.role === "administrativo" ? [{ href: "/perfil", label: "Mi perfil", icon: "users" as const }] : []),
+    ...(session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? [{ href: "/perfil", label: "Mi perfil", icon: "users" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? [{ href: "/plantillas", label: "Plantillas legales", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/configuracion-contratos", label: "Configuración de contratos", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/gestion-contratos", label: "Gestión de contratos", icon: "contracts" as const }] : []),
@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
   ];
   const [profileUser, office] = await Promise.all([
-    session.role === "asesor" || session.role === "admin" || session.role === "administrativo" ? getUser(session.username) : Promise.resolve(null),
+    session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? getUser(session.username) : Promise.resolve(null),
     session.officeId ? getOffice(session.officeId) : Promise.resolve(null),
   ]);
 

@@ -21,9 +21,9 @@ const fields = [
   { name: "email", label: "Correo electrónico", type: "email", autoComplete: "email" },
 ] as const;
 
-type ProfileFormProps = { profile?: AdvisorProfile; identityCities: string[]; profileRoleLabel?: string };
+type ProfileFormProps = { profile?: AdvisorProfile; identityCities: string[]; profileRoleLabel?: string; profileDescription?: string };
 
-export function AdvisorProfileForm({ profile, identityCities, profileRoleLabel = "Asesor" }: ProfileFormProps) {
+export function AdvisorProfileForm({ profile, identityCities, profileRoleLabel = "Asesor", profileDescription = "Estos datos se reutilizarán en tus contratos." }: ProfileFormProps) {
   const [state, action] = useFormState<FormState, FormData>(saveAdvisorProfile, {});
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -84,7 +84,7 @@ export function AdvisorProfileForm({ profile, identityCities, profileRoleLabel =
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-ink dark:text-white">Información personal</h2>
-          <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Estos datos se reutilizarán en tus contratos.</p>
+          <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{profileDescription}</p>
         </div>
         {complete && !editing && <button type="button" className="btn-ghost gap-2" onClick={() => setEditing(true)}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="m15 5 4 4M4 20l4-.8L19 8a2.12 2.12 0 0 0-3-3L5 16l-1 4Z" /></svg>

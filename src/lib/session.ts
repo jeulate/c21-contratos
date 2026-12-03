@@ -2,7 +2,7 @@
 import { SignJWT, jwtVerify } from "jose";
 
 export type Role = "admin" | "administrativo" | "legal" | "asesor";
-export type Session = { username: string; name: string; role: Role; officeId?: string; platformAdmin?: boolean };
+export type Session = { username: string; name: string; role: Role; officeId?: string; platformAdmin?: boolean; lastActivityAt?: number };
 export const COOKIE = "session";
 
 function key() {
@@ -15,7 +15,7 @@ function key() {
 }
 
 export function signSession(s: Session) {
-  return new SignJWT({ ...s }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("8h").sign(key());
+  return new SignJWT({ ...s, lastActivityAt: Date.now() }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("8h").sign(key());
 }
 
 export async function verifySession(token?: string): Promise<Session | null> {
@@ -28,6 +28,7 @@ export async function verifySession(token?: string): Promise<Session | null> {
       role: payload.role as Role,
       ...(typeof payload.officeId === "string" ? { officeId: payload.officeId } : {}),
       ...(payload.platformAdmin === true ? { platformAdmin: true } : {}),
+      lastActivityAt: typeof payload.lastActivityAt === "number" ? payload.lastActivityAt : Number(payload.iat ?? 0) * 1000,
     };
   } catch {
     return null;

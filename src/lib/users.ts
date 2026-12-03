@@ -9,9 +9,13 @@ export type User = {
   active: boolean;
   passwordHash: string;
   createdAt: string;
+  lastLoginAt?: string;
+  previousLoginAt?: string;
+  loginCount?: number;
   officeId?: string;
   platformAdmin?: boolean;
   advisorProfile?: AdvisorProfile;
+  activeBeforeOfficeSuspension?: boolean;
 };
 
 export type AdvisorProfile = {
@@ -30,6 +34,20 @@ export type AdvisorProfile = {
 const key = (u: string) => `user:${u.toLowerCase()}`;
 
 export const getUser = (username: string) => redis.global.get<User>(key(username));
+
+export async function recordUserLogin(username: string) {
+  const user = await getUser(username);
+  if (!user) throw new Error("Usuario no encontrado");
+  const lastLoginAt = new Date().toISOString();
+  const updated: User = {
+    ...user,
+    previousLoginAt: user.lastLoginAt,
+    lastLoginAt,
+    loginCount: (user.loginCount ?? 0) + 1,
+  };
+  await redis.global.set(key(username), updated);
+  return updated;
+}
 
 export async function listUsers(): Promise<User[]> {
   const officeId = getTenantContext();
@@ -65,7 +83,7 @@ export async function createUser(input: { username: string; name: string; role: 
 
 export async function patchUser(
   username: string,
-  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId">> & { password?: string },
+  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId" | "activeBeforeOfficeSuspension">> & { password?: string },
   options: { allowCrossOffice?: boolean } = {},
 ) {
   const u = await getUser(username);
@@ -78,6 +96,34 @@ export async function patchUser(
     ...rest,
     ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
   });
+}
+
+export async function setOfficeUsersAccess(officeId: string, enabled: boolean, platformAdminUsername?: string) {
+  const usernames = await redis.global.smembers("users:all");
+  if (!usernames.length) return;
+  const users = await redis.global.mget<(User | null)[]>(...usernames.map(key));
+  await Promise.all(users.map(async (user) => {
+    if (!user || user.officeId !== officeId || user.platformAdmin || user.username.toLowerCase() === platformAdminUsername?.toLowerCase()) return;
+    if (!enabled) {
+      if (!user.active && typeof user.activeBeforeOfficeSuspension === "boolean") return;
+      const previousActive = typeof user.activeBeforeOfficeSuspension === "boolean"
+        ? user.activeBeforeOfficeSuspension
+        : user.active;
+      await redis.global.set(key(user.username), {
+        ...user,
+        active: false,
+        activeBeforeOfficeSuspension: previousActive,
+      });
+      return;
+    }
+    if (typeof user.activeBeforeOfficeSuspension === "boolean") {
+      const { activeBeforeOfficeSuspension, ...rest } = user;
+      await redis.global.set(key(user.username), {
+        ...rest,
+        active: activeBeforeOfficeSuspension,
+      });
+    }
+  }));
 }
 
 export const checkPassword = (u: User, password: string) => bcrypt.compare(password, u.passwordHash);

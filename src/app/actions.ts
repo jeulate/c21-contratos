@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSession, requirePlatformAdmin, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
 import { COOKIE, signSession, Role } from "@/lib/session";
-import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
+import { SESSION_MAX_AGE_SECONDS } from "@/lib/session-timeout";
+import { AdvisorProfile, checkPassword, createUser, getUser, patchUser, recordUserLogin } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
@@ -40,12 +41,17 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const office = user.officeId ? await getOffice(user.officeId) : null;
   const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
   if (!office || (!platformAdmin && !isOfficeAccessActive(office))) return { error: "El acceso de esta oficina está suspendido. Contacta a Administración." };
+  try {
+    user = await recordUserLogin(user.username);
+  } catch (error) {
+    console.error("No se pudo registrar la actividad de inicio de sesión.", error);
+  }
   (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 8,
+    maxAge: SESSION_MAX_AGE_SECONDS,
   });
   redirect("/dashboard");
 }
@@ -53,6 +59,31 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
 export async function logout() {
   (await cookies()).delete(COOKIE);
   redirect("/login");
+}
+
+
+export async function changeOwnPassword(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["asesor", "admin", "administrativo", "legal"]);
+  return withSessionTenant(session, async () => {
+    const parsed = z.object({
+      currentPassword: z.string().min(1, "Escribe tu contraseña actual."),
+      newPassword: z.string().min(8, "La nueva contraseña necesita al menos 8 caracteres.").max(128, "La contraseña supera el límite permitido."),
+      confirmPassword: z.string().min(1, "Confirma la nueva contraseña."),
+    }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos de la contraseña." };
+    if (parsed.data.newPassword !== parsed.data.confirmPassword) return { error: "La confirmación no coincide con la nueva contraseña." };
+    if (parsed.data.currentPassword === parsed.data.newPassword) return { error: "La nueva contraseña debe ser distinta a la actual." };
+
+    const user = await getUser(session.username);
+    if (!user || !(await checkPassword(user, parsed.data.currentPassword))) return { error: "La contraseña actual es incorrecta." };
+    try {
+      await patchUser(session.username, { password: parsed.data.newPassword });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo actualizar la contraseña." };
+    }
+    revalidatePath("/perfil");
+    return { ok: "Tu contraseña se actualizó correctamente.", revision: Date.now().toString() };
+  });
 }
 
 /* ---------- Contratos ---------- */
@@ -455,9 +486,19 @@ export async function updateUserAction(username: string, _: FormState, fd: FormD
     if (session.platformAdmin && !parsed.data.officeId) return { error: "Selecciona la oficina correspondiente." };
     const office = await getOffice(officeId);
     if (!office) return { error: "La oficina seleccionada ya no existe." };
+    if (officeId !== user.officeId && !isOfficeAccessActive(office)) {
+      return { error: "No se puede asignar el usuario a una oficina inactiva o con la suscripción vencida." };
+    }
 
     try {
-      await patchUser(username, { name: parsed.data.name, role: parsed.data.role as Role, officeId }, { allowCrossOffice: session.platformAdmin });
+      await patchUser(username, {
+        name: parsed.data.name,
+        role: parsed.data.role as Role,
+        officeId,
+        ...(officeId !== user.officeId && typeof user.activeBeforeOfficeSuspension === "boolean"
+          ? { active: user.activeBeforeOfficeSuspension, activeBeforeOfficeSuspension: undefined }
+          : {}),
+      }, { allowCrossOffice: session.platformAdmin });
     } catch (error) {
       return { error: error instanceof Error ? error.message : "No se pudo actualizar el usuario." };
     }
@@ -489,9 +530,10 @@ export async function updateOfficeSubscriptionAction(id: string, _: FormState, f
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: "Revisa el estado y la fecha de suscripción." };
   try {
-    await updateOfficeSubscription(id, parsed.data, session.username);
+    const office = await updateOfficeSubscription(id, parsed.data, session.username);
     revalidatePath("/empresas");
-    return { ok: "Suscripción y acceso actualizados." };
+    revalidatePath("/usuarios");
+    return { ok: office.status === "inactive" && parsed.data.status === "active" ? "La fecha de vigencia venció; la oficina y sus usuarios permanecen inactivos." : "Suscripción y acceso actualizados." };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo actualizar la oficina." };
   }
@@ -504,6 +546,10 @@ export async function toggleUser(username: string, active: boolean) {
   const target = await getUser(username);
   if (!target || target.platformAdmin || isPlatformAdminUsername(target.username)) return;
   if (s.role === "administrativo" && target.role === "admin") return;
+  if (active) {
+    const office = target.officeId ? await getOffice(target.officeId) : null;
+    if (!office || !isOfficeAccessActive(office)) return;
+  }
   await patchUser(username, { active }, { allowCrossOffice: s.platformAdmin });
   revalidatePath("/usuarios");
   });
@@ -521,7 +567,7 @@ export async function resetPassword(username: string, fd: FormData) {
 
 /* ---------- Perfil del asesor ---------- */
 export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["asesor", "admin", "administrativo"]);
+  const session = await requireSession(["asesor", "admin", "administrativo", "legal"]);
   return withSessionTenant(session, async () => {
   const parsed = z
     .object({
