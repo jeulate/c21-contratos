@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSession, requirePlatformAdmin, isStaff, withSessionTenant } from "@/lib/auth";
+import { requireSession, requirePlatformAdmin, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
 import { COOKIE, signSession, Role } from "@/lib/session";
 import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
@@ -567,7 +567,8 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   });
 }
 export async function changeContractStateAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["legal", "admin", "administrativo"]);
+  const session = await requireSession();
+  if (!canReviewContracts(session)) return { error: "No tienes permiso para revisar contratos." };
   return withSessionTenant(session, async () => {
   const parsed = z.object({
     estado: z.enum(STATES.map((state) => state.id) as [string, ...string[]]),

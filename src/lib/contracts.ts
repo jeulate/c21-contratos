@@ -127,7 +127,31 @@ export async function updateContract(id: string, input: ContractInput, by: strin
   if (!prev) throw new Error("Contrato no encontrado");
   const changes: string[] = [];
   (Object.keys(input) as (keyof ContractInput)[]).forEach((k) => {
-    if (JSON.stringify(prev[k]) !== JSON.stringify(input[k])) changes.push(String(k));
+    if (JSON.stringify(prev[k]) === JSON.stringify(input[k])) return;
+
+    if (k === "extras") {
+      const before = prev.extras ?? {};
+      const after = input.extras ?? {};
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      for (const key of keys) {
+        if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) changes.push(`extras.${key}`);
+      }
+      return;
+    }
+
+    if (k === "additionalOwners") {
+      const before = prev.additionalOwners ?? [];
+      const after = input.additionalOwners ?? [];
+      const ownerFields = ["fullName", "identityNumber", "identityIssuedIn", "address"] as const;
+      for (let index = 0; index < Math.max(before.length, after.length); index += 1) {
+        for (const field of ownerFields) {
+          if (before[index]?.[field] !== after[index]?.[field]) changes.push(`additionalOwners.${index}.${field}`);
+        }
+      }
+      return;
+    }
+
+    changes.push(String(k));
   });
   if (!changes.length) return prev;
   const now = new Date().toISOString();
