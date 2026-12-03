@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireSession, isStaff, withSessionTenant } from "@/lib/auth";
 import { listContracts, listReadSignedContractNotifications } from "@/lib/contracts";
-import { CONTRACT_TYPES, STATES, typeLabel } from "@/lib/contract-types";
+import { TEMPLATE_CONTRACT_TYPES, STATES, typeLabel } from "@/lib/contract-types";
+import { CorporateSelect } from "@/components/corporate-select";
 import { StateBadge } from "@/components/badge";
 import { AdvisorObservationNotifications } from "@/components/advisor-observation-notifications";
 import { AdvisorSignedContractNotifications } from "@/components/advisor-signed-contract-notifications";
@@ -15,9 +16,18 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
   const readSignedNotifications = s.role === "asesor" ? await listReadSignedContractNotifications(s.username) : [];
   const observedCount = s.role === "asesor" ? all.filter((contract) => contract.estado === "observado").length : 0;
   const q = filters.q?.toLowerCase().trim();
+  const selectedType = TEMPLATE_CONTRACT_TYPES.some((type) => type.id === filters.tipo) ? filters.tipo : "";
+  const typeOptions = [
+    { value: "", label: "Todos los tipos" },
+    ...TEMPLATE_CONTRACT_TYPES.map((type) => ({ value: type.id, label: type.label })),
+  ];
+  const stateOptions = [
+    { value: "", label: "Todos los estados" },
+    ...STATES.map((state) => ({ value: state.id, label: state.label })),
+  ];
   const rows = all.filter(
     (c) =>
-      (!filters.tipo || c.tipo === filters.tipo) &&
+      (!selectedType || c.tipo === selectedType) &&
       (!filters.estado || c.estado === filters.estado) &&
       (!q || [c.cliente, c.propiedad, c.id, c.asesorNombre].some((v) => v.toLowerCase().includes(q))),
   );
@@ -54,17 +64,11 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
         </div>
         <div>
           <label className="label" htmlFor="tipo">Tipo de contrato</label>
-          <select id="tipo" name="tipo" defaultValue={filters.tipo ?? ""} className="input">
-          <option value="">Todos los tipos</option>
-          {CONTRACT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select>
+          <CorporateSelect id="tipo" name="tipo" defaultValue={selectedType} options={typeOptions} />
         </div>
         <div>
           <label className="label" htmlFor="estado">Estado</label>
-          <select id="estado" name="estado" defaultValue={filters.estado ?? ""} className="input">
-          <option value="">Todos los estados</option>
-          {STATES.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
-          </select>
+          <CorporateSelect id="estado" name="estado" defaultValue={filters.estado ?? ""} options={stateOptions} />
         </div>
         <button className="btn-ghost h-[42px] gap-2 sm:col-span-2 xl:col-span-1">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>

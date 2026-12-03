@@ -110,12 +110,11 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
 
   let templateVersionId: string | undefined;
   const creator = await getUser(session.username);
-  if (!id && session.role === "asesor" && !isAdvisorProfileComplete(creator?.advisorProfile)) {
-    return { error: "Completa primero tu perfil de asesor para crear un contrato." };
+  if (!id && !isAdvisorProfileComplete(creator?.advisorProfile)) {
+    return { error: "Completa primero tu perfil para crear un contrato." };
   }
   if (isTemplateBasedContract(parsed.data.tipo)) {
-    if (session.role !== "asesor") return { error: "Los modelos de exclusividad solo pueden registrarse desde una cuenta de asesor." };
-    if (!isAdvisorProfileComplete(creator?.advisorProfile)) return { error: "Completa primero tu perfil de asesor para usar esta plantilla." };
+    if (!isAdvisorProfileComplete(creator?.advisorProfile)) return { error: "Completa primero tu perfil personal para usar esta plantilla." };
     const activeTemplate = await getActiveTemplate(parsed.data.tipo);
     if (!activeTemplate) return { error: "Legal todavía no activó una plantilla Word para este tipo de contrato." };
     templateVersionId = activeTemplate.id;
@@ -522,7 +521,7 @@ export async function resetPassword(username: string, fd: FormData) {
 
 /* ---------- Perfil del asesor ---------- */
 export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["asesor"]);
+  const session = await requireSession(["asesor", "admin", "administrativo"]);
   return withSessionTenant(session, async () => {
   const parsed = z
     .object({
@@ -540,7 +539,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const user = await getUser(session.username);
-  if (!user) return { error: "No se encontró la cuenta del asesor" };
+  if (!user) return { error: "No se encontró la cuenta del usuario." };
   const { photoId, photoMimeType, ...fields } = parsed.data;
   if (photoId && !/^[a-f0-9-]{36}$/i.test(photoId)) return { error: "La foto seleccionada no es válida. Vuelve a cargarla." };
   if (photoId && !["image/webp", "image/jpeg", "image/png"].includes(photoMimeType ?? "")) return { error: "No se pudo verificar el formato de la foto. Vuelve a cargarla." };

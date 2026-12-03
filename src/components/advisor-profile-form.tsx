@@ -21,9 +21,9 @@ const fields = [
   { name: "email", label: "Correo electrónico", type: "email", autoComplete: "email" },
 ] as const;
 
-type ProfileFormProps = { profile?: AdvisorProfile; identityCities: string[] };
+type ProfileFormProps = { profile?: AdvisorProfile; identityCities: string[]; profileRoleLabel?: string };
 
-export function AdvisorProfileForm({ profile, identityCities }: ProfileFormProps) {
+export function AdvisorProfileForm({ profile, identityCities, profileRoleLabel = "Asesor" }: ProfileFormProps) {
   const [state, action] = useFormState<FormState, FormData>(saveAdvisorProfile, {});
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -74,7 +74,7 @@ export function AdvisorProfileForm({ profile, identityCities }: ProfileFormProps
   }
 
   const image = previewUrl ? (
-    <Image src={previewUrl} alt={`Foto de ${profile?.fullName ?? "perfil del asesor"}`} width={96} height={96} unoptimized className="h-20 w-20 rounded-full object-cover ring-4 ring-white dark:ring-carbon-800 sm:h-24 sm:w-24" />
+    <Image src={previewUrl} alt={`Foto de ${profile?.fullName ?? "perfil"}`} width={96} height={96} unoptimized className="h-20 w-20 rounded-full object-cover ring-4 ring-white dark:ring-carbon-800 sm:h-24 sm:w-24" />
   ) : (
     <span className="grid h-20 w-20 place-items-center rounded-full bg-gold-100 text-2xl font-semibold text-gold-800 ring-4 ring-white dark:bg-gold-500/15 dark:text-gold-200 dark:ring-carbon-800">{(profile?.fullName ?? "A").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")}</span>
   );
@@ -96,7 +96,7 @@ export function AdvisorProfileForm({ profile, identityCities }: ProfileFormProps
         <div className="mt-6">
           <div className="flex flex-wrap items-center gap-4 border-b border-stone-200 pb-6 dark:border-carbon-700">
             {image}
-            <div><h3 className="text-lg font-semibold text-ink dark:text-white">{profile?.fullName}</h3><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Asesor · Cédula {profile?.identityNumber}</p></div>
+            <div><h3 className="text-lg font-semibold text-ink dark:text-white">{profile?.fullName}</h3><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{profileRoleLabel} · Cédula {profile?.identityNumber}</p></div>
           </div>
           <dl className="grid gap-x-8 gap-y-5 pt-6 sm:grid-cols-2 lg:grid-cols-3">
             {[
