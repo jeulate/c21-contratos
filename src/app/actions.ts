@@ -63,7 +63,7 @@ export async function logout() {
 
 
 export async function changeOwnPassword(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["asesor"]);
+  const session = await requireSession(["asesor", "admin", "administrativo", "legal"]);
   return withSessionTenant(session, async () => {
     const parsed = z.object({
       currentPassword: z.string().min(1, "Escribe tu contraseña actual."),
@@ -552,7 +552,7 @@ export async function resetPassword(username: string, fd: FormData) {
 
 /* ---------- Perfil del asesor ---------- */
 export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<FormState> {
-  const session = await requireSession(["asesor", "admin", "administrativo"]);
+  const session = await requireSession(["asesor", "admin", "administrativo", "legal"]);
   return withSessionTenant(session, async () => {
   const parsed = z
     .object({

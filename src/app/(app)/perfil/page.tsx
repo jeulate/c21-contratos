@@ -7,7 +7,7 @@ import { formatBoliviaDateTime } from "@/lib/format-date-time";
 import { SESSION_IDLE_TIMEOUT_MINUTES } from "@/lib/session-timeout";
 
 export default async function PerfilPage() {
-  const session = await requireSession(["asesor", "admin", "administrativo"]);
+  const session = await requireSession(["asesor", "admin", "administrativo", "legal"]);
   return withSessionTenant(session, async () => {
   const user = await getUser(session.username);
   const formOptions = await getContractFormOptions();
@@ -16,11 +16,16 @@ export default async function PerfilPage() {
       <header>
         <h2 className="text-lg font-semibold text-ink dark:text-white">Mi perfil personal</h2>
         <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">
-          Completa tus datos y carga tu foto para incorporarlos automáticamente cuando registres contratos.
+          {session.role === "legal" ? "Mantén actualizados tus datos personales y de contacto." : "Completa tus datos y carga tu foto para incorporarlos automáticamente cuando registres contratos."}
         </p>
       </header>
-      <AdvisorProfileForm profile={user?.advisorProfile} identityCities={formOptions.identityCities} profileRoleLabel={session.role === "asesor" ? "Asesor" : session.role === "admin" ? "Administrador" : "Administrativo"} />
-      {session.role === "asesor" && <>
+      <AdvisorProfileForm
+        profile={user?.advisorProfile}
+        identityCities={formOptions.identityCities}
+        profileRoleLabel={session.role === "asesor" ? "Asesor" : session.role === "admin" ? "Administrador" : session.role === "legal" ? "Legal" : "Administrativo"}
+        profileDescription={session.role === "legal" ? "Actualiza tus datos personales y de contacto vinculados a tu cuenta." : undefined}
+      />
+      <>
         <section className="panel p-5 sm:p-6">
           <h2 className="text-base font-semibold text-ink dark:text-white">Actividad de acceso</h2>
           <dl className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -30,7 +35,7 @@ export default async function PerfilPage() {
           <p className="mt-3 text-xs text-ink-mute dark:text-carbon-400">La sesión se cerrará automáticamente después de {SESSION_IDLE_TIMEOUT_MINUTES} minutos sin actividad.</p>
         </section>
         <ChangePasswordForm />
-      </>}
+      </>
     </div>
   );
   });

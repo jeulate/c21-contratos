@@ -19,7 +19,7 @@ function hasValidImageSignature(bytes: Buffer, mimeType: string) {
 
 export async function POST(request: Request) {
   const session = await getSession();
-  if (!session || !["asesor", "admin", "administrativo"].includes(session.role)) return new NextResponse("No autorizado", { status: 401 });
+  if (!session || !["asesor", "admin", "administrativo", "legal"].includes(session.role)) return new NextResponse("No autorizado", { status: 401 });
 
   const data = await request.formData();
   const file = data.get("file");
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   const session = await getSession();
-  if (!session || !["asesor", "admin", "administrativo"].includes(session.role)) return new NextResponse("No autorizado", { status: 401 });
+  if (!session || !["asesor", "admin", "administrativo", "legal"].includes(session.role)) return new NextResponse("No autorizado", { status: 401 });
   const id = new URL(request.url).searchParams.get("id") ?? "";
   const user = await getUser(session.username);
   const profile = user?.advisorProfile;
