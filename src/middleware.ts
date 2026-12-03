@@ -23,4 +23,4 @@ export async function middleware(req: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/((?!login|_next|favicon.ico).*)"] };
+export const config = { matcher: ["/((?!login|_next|favicon.ico|api/cron/office-subscriptions).*)"] };

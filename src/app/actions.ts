@@ -486,9 +486,19 @@ export async function updateUserAction(username: string, _: FormState, fd: FormD
     if (session.platformAdmin && !parsed.data.officeId) return { error: "Selecciona la oficina correspondiente." };
     const office = await getOffice(officeId);
     if (!office) return { error: "La oficina seleccionada ya no existe." };
+    if (officeId !== user.officeId && !isOfficeAccessActive(office)) {
+      return { error: "No se puede asignar el usuario a una oficina inactiva o con la suscripción vencida." };
+    }
 
     try {
-      await patchUser(username, { name: parsed.data.name, role: parsed.data.role as Role, officeId }, { allowCrossOffice: session.platformAdmin });
+      await patchUser(username, {
+        name: parsed.data.name,
+        role: parsed.data.role as Role,
+        officeId,
+        ...(officeId !== user.officeId && typeof user.activeBeforeOfficeSuspension === "boolean"
+          ? { active: user.activeBeforeOfficeSuspension, activeBeforeOfficeSuspension: undefined }
+          : {}),
+      }, { allowCrossOffice: session.platformAdmin });
     } catch (error) {
       return { error: error instanceof Error ? error.message : "No se pudo actualizar el usuario." };
     }
@@ -520,9 +530,10 @@ export async function updateOfficeSubscriptionAction(id: string, _: FormState, f
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: "Revisa el estado y la fecha de suscripción." };
   try {
-    await updateOfficeSubscription(id, parsed.data, session.username);
+    const office = await updateOfficeSubscription(id, parsed.data, session.username);
     revalidatePath("/empresas");
-    return { ok: "Suscripción y acceso actualizados." };
+    revalidatePath("/usuarios");
+    return { ok: office.status === "inactive" && parsed.data.status === "active" ? "La fecha de vigencia venció; la oficina y sus usuarios permanecen inactivos." : "Suscripción y acceso actualizados." };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo actualizar la oficina." };
   }
@@ -535,6 +546,10 @@ export async function toggleUser(username: string, active: boolean) {
   const target = await getUser(username);
   if (!target || target.platformAdmin || isPlatformAdminUsername(target.username)) return;
   if (s.role === "administrativo" && target.role === "admin") return;
+  if (active) {
+    const office = target.officeId ? await getOffice(target.officeId) : null;
+    if (!office || !isOfficeAccessActive(office)) return;
+  }
   await patchUser(username, { active }, { allowCrossOffice: s.platformAdmin });
   revalidatePath("/usuarios");
   });

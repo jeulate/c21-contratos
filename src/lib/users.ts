@@ -15,6 +15,7 @@ export type User = {
   officeId?: string;
   platformAdmin?: boolean;
   advisorProfile?: AdvisorProfile;
+  activeBeforeOfficeSuspension?: boolean;
 };
 
 export type AdvisorProfile = {
@@ -82,7 +83,7 @@ export async function createUser(input: { username: string; name: string; role: 
 
 export async function patchUser(
   username: string,
-  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId">> & { password?: string },
+  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId" | "activeBeforeOfficeSuspension">> & { password?: string },
   options: { allowCrossOffice?: boolean } = {},
 ) {
   const u = await getUser(username);
@@ -95,6 +96,34 @@ export async function patchUser(
     ...rest,
     ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
   });
+}
+
+export async function setOfficeUsersAccess(officeId: string, enabled: boolean, platformAdminUsername?: string) {
+  const usernames = await redis.global.smembers("users:all");
+  if (!usernames.length) return;
+  const users = await redis.global.mget<(User | null)[]>(...usernames.map(key));
+  await Promise.all(users.map(async (user) => {
+    if (!user || user.officeId !== officeId || user.platformAdmin || user.username.toLowerCase() === platformAdminUsername?.toLowerCase()) return;
+    if (!enabled) {
+      if (!user.active && typeof user.activeBeforeOfficeSuspension === "boolean") return;
+      const previousActive = typeof user.activeBeforeOfficeSuspension === "boolean"
+        ? user.activeBeforeOfficeSuspension
+        : user.active;
+      await redis.global.set(key(user.username), {
+        ...user,
+        active: false,
+        activeBeforeOfficeSuspension: previousActive,
+      });
+      return;
+    }
+    if (typeof user.activeBeforeOfficeSuspension === "boolean") {
+      const { activeBeforeOfficeSuspension, ...rest } = user;
+      await redis.global.set(key(user.username), {
+        ...rest,
+        active: activeBeforeOfficeSuspension,
+      });
+    }
+  }));
 }
 
 export const checkPassword = (u: User, password: string) => bcrypt.compare(password, u.passwordHash);
