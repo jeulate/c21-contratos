@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireSession, isStaff, withSessionTenant } from "@/lib/auth";
+import { requireSession, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
 import { allowedContractTransitions, getContract, isSignedEvidenceSubmissionLocked } from "@/lib/contracts";
 import { ContractForm } from "@/components/contract-form";
 import { StateBadge } from "@/components/badge";
@@ -10,11 +10,13 @@ import { SignedContractEvidenceUploader } from "@/components/signed-contract-evi
 import { ContractDetailsSummary } from "@/components/contract-details-summary";
 import { getContractFormOptions } from "@/lib/contract-form-options";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
+import { formatBoliviaDateTime } from "@/lib/format-date-time";
 
 export default async function ContratoPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireSession();
   return withSessionTenant(s, async () => {
   const staff = isStaff(s);
+  const canReview = canReviewContracts(s);
   const { id } = await params;
   const c = await getContract(id);
   if (!c || (!isStaff(s) && c.asesor !== s.username)) notFound();
@@ -37,7 +39,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
                 {observation.resolvedAt && <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-ink-soft dark:bg-carbon-800 dark:text-carbon-200">Atendida</span>}
               </div>
               <p className="mt-1 whitespace-pre-wrap text-sm text-ink-soft dark:text-carbon-200">{observation.message}</p>
-              <p className="mt-2 text-xs text-ink-mute dark:text-carbon-400">{observation.by} · {new Date(observation.at).toLocaleString("es-BO")}</p>
+              <p className="mt-2 text-xs text-ink-mute dark:text-carbon-400">{observation.by} · {formatBoliviaDateTime(observation.at)}</p>
             </div>
           </div>
         </article>)}
@@ -48,7 +50,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
         <span className="ml-auto text-sm text-ink-mute dark:text-carbon-400">Asesor: {c.asesorNombre}</span>
       </div>
       <div className="grid gap-5 xl:grid-cols-2">
-        {staff && <div className="space-y-5">
+        {canReview && <div className="space-y-5">
           <ContractStatePanel id={c.id} currentState={c.estado} allowedStates={allowedContractTransitions(c.estado)} />
           {c.templateVersionId && <ContractDocumentPreview contractId={c.id} canDownload />}
           {!c.templateVersionId && <section className="panel p-5">
@@ -100,7 +102,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
         <ul className="space-y-3 text-sm text-ink-soft dark:text-carbon-300">
           {[...c.history].reverse().map((h, i) => (
             <li key={i}>
-              <span className="tabular-nums text-ink-mute">{new Date(h.at).toLocaleString("es-BO")}</span> · {h.by}: {h.changes.join(", ")}
+              <span className="tabular-nums text-ink-mute">{formatBoliviaDateTime(h.at)}</span> · {h.by}: {h.changes.join(", ")}
             </li>
           ))}
         </ul>
