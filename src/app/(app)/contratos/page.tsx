@@ -81,12 +81,12 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
           <div><h2 className="text-sm font-semibold text-ink dark:text-white">Listado de contratos</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{rows.length} resultado{rows.length === 1 ? "" : "s"}</p></div>
         </div>
         <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px]">
+        <table className="w-full min-w-[1080px]">
           <thead className="border-b border-stone-200 bg-stone-50/70 dark:border-carbon-800 dark:bg-carbon-950/50">
             <tr>
               <th className="th">Código</th><th className="th">Tipo</th><th className="th">Cliente</th>
               <th className="th">Propiedad</th>{staff && <th className="th">Asesor</th>}
-              <th className="th">Monto</th><th className="th">Estado</th><th className="th">Fecha</th>
+              <th className="th">Monto</th><th className="th">Estado</th><th className="th">Respaldo</th><th className="th">Fecha</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
@@ -99,11 +99,30 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
                 {staff && <td className="td">{c.asesorNombre}</td>}
                 <td className="td tabular-nums">{c.moneda} {c.monto.toLocaleString("es-BO")}</td>
                 <td className="td"><StateBadge id={c.estado} /></td>
+                <td className="td">
+                  {(c.evidenciasFirmadas?.length ?? 0) > 0 ? (
+                    <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                      Cargado · {c.evidenciasFirmadas?.length}
+                    </span>
+                  ) : c.estado === "firmado" ? (
+                    <Link
+                      href={"/contratos/" + c.id}
+                      className="whitespace-nowrap font-medium text-amber-800 underline decoration-amber-500 underline-offset-2 hover:text-amber-950 dark:text-gold-300 dark:hover:text-gold-100"
+                      title="Debe cargar la documentación de respaldo"
+                    >
+                      Debe cargar respaldo
+                    </Link>
+                  ) : c.estado === "anulado" ? (
+                    <span className="whitespace-nowrap text-xs text-ink-mute dark:text-carbon-400">No requerido</span>
+                  ) : (
+                    <span className="whitespace-nowrap text-xs text-ink-mute dark:text-carbon-400">Pendiente de firma</span>
+                  )}
+                </td>
                 <td className="td tabular-nums">{c.fecha}</td>
               </tr>
             ))}
             {!rows.length && (
-              <tr><td colSpan={staff ? 8 : 7} className="td py-12 text-center text-ink-mute dark:text-carbon-400">
+              <tr><td colSpan={staff ? 9 : 8} className="td py-12 text-center text-ink-mute dark:text-carbon-400">
                 {all.length ? "Ningún contrato coincide con el filtro." : "Aún no hay contratos. Crea el primero con «Nuevo contrato»."}
               </td></tr>
             )}

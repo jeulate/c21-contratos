@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ContractEvidence } from "@/lib/contract-evidence";
+import { formatBoliviaDateTime } from "@/lib/format-date-time";
 
 export function ContractEvidenceGallery({ contractId, evidencias, title = "Documentación de respaldo", showUploadDetails = false, canRequestReplacement = false }: { contractId: string; evidencias: ContractEvidence[]; title?: string; showUploadDetails?: boolean; canRequestReplacement?: boolean }) {
   const router = useRouter();
@@ -91,7 +92,7 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
               <div className="px-3 py-2.5">
                 <p className="truncate text-xs font-medium text-ink dark:text-carbon-100">{evidence.fileName}</p>
                 <p className="mt-1 text-[11px] text-ink-mute dark:text-carbon-400">{(evidence.size / 1024).toFixed(0)} KB · Imagen {index + 1}</p>
-                {showUploadDetails && <p className="mt-1 text-[11px] text-ink-mute dark:text-carbon-400">{evidence.uploadedByName ?? evidence.uploadedBy ?? "Usuario"} · {new Date(evidence.uploadedAt).toLocaleString("es-BO")}</p>}
+                {showUploadDetails && <p className="mt-1 text-[11px] text-ink-mute dark:text-carbon-400">{evidence.uploadedByName ?? evidence.uploadedBy ?? "Usuario"} · {formatBoliviaDateTime(evidence.uploadedAt)}</p>}
                 {canRequestReplacement && <button type="button" onClick={() => { setReplacementError(""); setReplacementTarget(evidence); }} className="mt-2 text-xs font-semibold text-red-700 underline underline-offset-2 hover:text-red-900 dark:text-red-300 dark:hover:text-red-200">Retirar y solicitar reemplazo</button>}
               </div>
             </li>

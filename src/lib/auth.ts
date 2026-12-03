@@ -34,6 +34,9 @@ export async function requirePlatformAdmin(): Promise<Session> {
 
 export const isStaff = (s: Session) => s.role === "admin" || s.role === "administrativo" || s.role === "legal";
 
+/** Roles con acceso a aprobar, observar o anular contratos. */
+export const canReviewContracts = (s: Session) => s.role === "admin" || s.role === "administrativo" || s.role === "legal";
+
 /** Ejecuta lecturas y escrituras Redis dentro del espacio de la oficina autenticada. */
 export function withSessionTenant<T>(session: Session, callback: () => T): T {
   if (!session.officeId) throw new Error("La sesión no tiene una oficina activa.");
