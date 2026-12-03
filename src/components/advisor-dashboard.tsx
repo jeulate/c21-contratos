@@ -18,22 +18,28 @@ type ReviewNotification = {
 };
 
 function getReviewNotifications(contracts: Contract[]): ReviewNotification[] {
-  return contracts.flatMap((contract) => (contract.history ?? []).flatMap((entry) => {
-    const observed = entry.changes.includes("Cambió estado de revision a observado");
-    const approved = entry.changes.includes("Cambió estado de revision a firmado");
-    const rejected = entry.changes.includes("Cambió estado de revision a anulado");
-    if (!observed && !approved && !rejected) return [];
-    return [{
-      id: `${contract.id}-${entry.at}-${observed ? "observed" : approved ? "approved" : "rejected"}`,
-      contractId: contract.id,
-      client: contract.cliente,
-      contractType: typeLabel(contract.tipo),
-      kind: observed ? "observed" as const : approved ? "approved" as const : "rejected" as const,
-      at: entry.at,
-      by: entry.by,
-      reason: entry.changes.find((change) => change.startsWith("Motivo: "))?.slice("Motivo: ".length),
-    }];
-  })).sort((a, b) => b.at.localeCompare(a.at));
+  const latestByContract = new Map<string, ReviewNotification>();
+  for (const contract of contracts) {
+    for (const entry of contract.history ?? []) {
+      const observed = entry.changes.includes("Cambió estado de revision a observado");
+      const approved = entry.changes.includes("Cambió estado de revision a firmado");
+      const rejected = entry.changes.includes("Cambió estado de revision a anulado");
+      if (!observed && !approved && !rejected) continue;
+      const current = latestByContract.get(contract.id);
+      if (current && current.at.localeCompare(entry.at) >= 0) continue;
+      latestByContract.set(contract.id, {
+        id: `${contract.id}-${entry.at}-${observed ? "observed" : approved ? "approved" : "rejected"}`,
+        contractId: contract.id,
+        client: contract.cliente,
+        contractType: typeLabel(contract.tipo),
+        kind: observed ? "observed" : approved ? "approved" : "rejected",
+        at: entry.at,
+        by: entry.by,
+        reason: entry.changes.find((change) => change.startsWith("Motivo: "))?.slice("Motivo: ".length),
+      });
+    }
+  }
+  return [...latestByContract.values()].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 function boliviaDate(value: Date) {
@@ -60,6 +66,10 @@ function formatDate(value: string) {
     month: "short",
     year: "numeric",
   }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function getApprovedAt(contract: Contract) {
+  return contract.history.findLast((entry) => entry.changes.includes("Cambió estado de revision a firmado"))?.at ?? contract.updatedAt;
 }
 
 function SummaryCard({ title, value, hint, icon }: { title: string; value: number; hint: string; icon: "contracts" | "review" | "calendar" }) {
@@ -95,6 +105,11 @@ export function AdvisorDashboard({ advisorName, contracts }: { advisorName: stri
     .filter((item): item is { contract: Contract; expiration: string } => Boolean(item.expiration && item.expiration >= today && item.expiration <= expiryThrough))
     .sort((a, b) => a.expiration.localeCompare(b.expiration) || a.contract.cliente.localeCompare(b.contract.cliente));
   const visibleUpcoming = upcoming.slice(0, 4);
+  const approved = contracts
+    .filter((contract) => contract.estado === "firmado")
+    .map((contract) => ({ contract, approvedAt: getApprovedAt(contract) }))
+    .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt));
+  const visibleApproved = approved.slice(0, 4);
   const pendingReview = contracts.filter((contract) => contract.estado === "revision").length;
   const reviewNotifications = getReviewNotifications(contracts);
   const visibleNotifications = reviewNotifications.slice(0, 4);
@@ -150,51 +165,65 @@ export function AdvisorDashboard({ advisorName, contracts }: { advisorName: stri
         {reviewNotifications.length > visibleNotifications.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver todos mis contratos →</Link></div>}
       </section>
 
-      <section className="panel overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <h2 className="text-base font-semibold text-ink dark:text-white">Próximos vencimientos</h2>
-            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Contratos que vencen en los próximos {UPCOMING_EXPIRY_WINDOW_DAYS} días</p>
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+        <section className="panel min-w-0 overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div>
+              <h2 className="text-base font-semibold text-ink dark:text-white">Próximos vencimientos</h2>
+              <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Contratos que vencen en los próximos {UPCOMING_EXPIRY_WINDOW_DAYS} días</p>
+            </div>
+            <Link href="/contratos" className="text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ir a mis contratos →</Link>
           </div>
-          <Link href="/contratos" className="text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ir a mis contratos →</Link>
-        </div>
 
-        {visibleUpcoming.length > 0 ? (
-          <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
-            {visibleUpcoming.map(({ contract, expiration }) => (
-              <li key={contract.id}>
-                <Link href={`/contratos/${contract.id}`} className="flex flex-col gap-3 px-5 py-4 transition hover:bg-gold-50/50 dark:hover:bg-carbon-800/50 sm:flex-row sm:items-center sm:gap-5 sm:px-6">
-                  <time dateTime={expiration} className="w-full shrink-0 text-sm font-semibold tabular-nums text-ink-mute dark:text-carbon-300 sm:w-32">
-                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-gold-700 dark:text-gold-300">Vence</span>
-                    <span className="mt-1 block text-ink dark:text-white">{formatDate(expiration)}</span>
-                  </time>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink dark:text-white">{typeLabel(contract.tipo)}</span>
-                    <span className="mt-1 block truncate text-xs text-ink-mute dark:text-carbon-400">Cliente: {contract.cliente}</span>
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-300">
-                    Ver contrato
-                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="px-5 py-12 text-center sm:px-6">
+          {visibleUpcoming.length > 0 ? <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
+            {visibleUpcoming.map(({ contract, expiration }) => <li key={contract.id}>
+              <Link href={`/contratos/${contract.id}`} className="flex flex-col gap-3 px-5 py-4 transition hover:bg-gold-50/50 dark:hover:bg-carbon-800/50 sm:flex-row sm:items-center sm:gap-4 sm:px-6">
+                <time dateTime={expiration} className="shrink-0 text-sm font-semibold tabular-nums text-ink-mute dark:text-carbon-300 sm:w-28">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-gold-700 dark:text-gold-300">Vence</span>
+                  <span className="mt-1 block text-ink dark:text-white">{formatDate(expiration)}</span>
+                </time>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink dark:text-white">{typeLabel(contract.tipo)}</span>
+                  <span className="mt-1 block truncate text-xs text-ink-mute dark:text-carbon-400">Cliente: {contract.cliente}</span>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-300">Ver contrato<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+              </Link>
+            </li>)}
+          </ul> : <div className="px-5 py-10 text-center sm:px-6">
             <p className="text-sm font-medium text-ink dark:text-white">No tienes contratos próximos a vencer.</p>
             <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los contratos con vigencia registrada aparecerán aquí hasta 30 días antes de su vencimiento.</p>
-          </div>
-        )}
+          </div>}
+          {upcoming.length > visibleUpcoming.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver los {upcoming.length - visibleUpcoming.length} vencimientos restantes →</Link></div>}
+        </section>
 
-        {upcoming.length > visibleUpcoming.length && (
-          <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-4 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6">
-            <Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">
-              Ver los {upcoming.length - visibleUpcoming.length} vencimientos restantes en contratos
-            </Link>
+        <section className="panel min-w-0 overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div>
+              <h2 className="text-base font-semibold text-ink dark:text-white">Contratos aprobados</h2>
+              <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Contratos firmados y listos para consultar</p>
+            </div>
+            <Link href="/contratos?estado=firmado" className="text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ver aprobados →</Link>
           </div>
-        )}
-      </section>
+
+          {visibleApproved.length > 0 ? <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
+            {visibleApproved.map(({ contract, approvedAt }) => <li key={contract.id}>
+              <Link href={`/contratos/${contract.id}`} className="flex flex-col gap-3 px-5 py-4 transition hover:bg-gold-50/50 dark:hover:bg-carbon-800/50 sm:flex-row sm:items-center sm:gap-4 sm:px-6">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-5 w-5"><path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink dark:text-white">{typeLabel(contract.tipo)}</span>
+                  <span className="mt-1 block truncate text-xs text-ink-mute dark:text-carbon-400">Cliente: {contract.cliente}</span>
+                </span>
+                <span className="shrink-0 text-xs text-ink-mute dark:text-carbon-400">Aprobado<time dateTime={approvedAt} className="mt-1 block tabular-nums">{formatBoliviaDateTime(approvedAt)}</time></span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-300">Ver contrato<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+              </Link>
+            </li>)}
+          </ul> : <div className="px-5 py-10 text-center sm:px-6">
+            <p className="text-sm font-medium text-ink dark:text-white">Aún no tienes contratos aprobados.</p>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los contratos aprobados por Legal o Administración aparecerán aquí.</p>
+          </div>}
+          {approved.length > visibleApproved.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos?estado=firmado" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver los {approved.length - visibleApproved.length} contratos aprobados restantes →</Link></div>}
+        </section>
+      </div>
     </div>
   );
 }
