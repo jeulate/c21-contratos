@@ -46,7 +46,7 @@ function SectionIcon({ type }: { type: "contract" | "owner" | "property" | "amou
   </span>;
 }
 
-export function ContractForm({ contract, advisorProfile, currencyByType, currencyCatalog = [], canChangeCurrency = false, formOptions, canManageState = true, evidenceSessionId, availableContractTypes }: { contract?: Contract; advisorProfile?: AdvisorProfile; currencyByType?: Record<string, Currency>; currencyCatalog?: CurrencyDefinition[]; canChangeCurrency?: boolean; formOptions?: ContractFormOptions; canManageState?: boolean; evidenceSessionId?: string; availableContractTypes?: ContractType[] }) {
+export function ContractForm({ contract, advisorProfile, profileSectionTitle = "Datos del asesor", currencyByType, currencyCatalog = [], canChangeCurrency = false, formOptions, canManageState = true, evidenceSessionId, availableContractTypes }: { contract?: Contract; advisorProfile?: AdvisorProfile; profileSectionTitle?: string; currencyByType?: Record<string, Currency>; currencyCatalog?: CurrencyDefinition[]; canChangeCurrency?: boolean; formOptions?: ContractFormOptions; canManageState?: boolean; evidenceSessionId?: string; availableContractTypes?: ContractType[] }) {
   const typeOptions = availableContractTypes ?? CONTRACT_TYPES;
   const [tipo, setTipo] = useState(contract?.tipo ?? typeOptions[0]?.id ?? CONTRACT_TYPES[0].id);
   const [selectedCurrencyCode, setSelectedCurrencyCode] = useState(contract?.moneda ?? currencyByType?.[contract?.tipo ?? CONTRACT_TYPES[0].id] ?? "BOB");
@@ -240,7 +240,7 @@ export function ContractForm({ contract, advisorProfile, currencyByType, currenc
       </section>
 
       {templateBased && selectedProfile && <section className="rounded-xl border border-gold-200 bg-gold-50/60 p-4 dark:border-carbon-700 dark:bg-carbon-950/50">
-        <div className="mb-2 flex items-center gap-3"><SectionIcon type="advisor" /><h2 className="text-sm font-semibold text-ink dark:text-white">Datos del asesor</h2></div>
+        <div className="mb-2 flex items-center gap-3"><SectionIcon type="advisor" /><h2 className="text-sm font-semibold text-ink dark:text-white">{profileSectionTitle}</h2></div>
         <p className="mt-1 text-sm text-ink-soft dark:text-carbon-300">Se incorporan desde tu perfil: {selectedProfile.fullName} · C.I. {selectedProfile.identityNumber} · {selectedProfile.mobile} · {selectedProfile.email}</p>
       </section>}
 
