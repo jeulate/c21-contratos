@@ -45,8 +45,8 @@ export function UserEditForm({
   if (protectedUser) return <span className="text-xs text-ink-mute dark:text-carbon-500">Cuenta de plataforma</span>;
 
   return <div className="min-w-32">
-    <button type="button" className="btn-ghost" onClick={() => setEditing(true)} aria-expanded={editing}>
-      Editar
+    <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-mute transition hover:bg-stone-100 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 dark:text-carbon-400 dark:hover:bg-carbon-800 dark:hover:text-white" onClick={() => setEditing(true)} aria-expanded={editing} aria-label={`Editar usuario ${user.username}`} title={`Editar ${user.username}`}>
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M11.5 4.5 15.5 8.5M3.5 16.5l3.7-.8L16 6.9a2.1 2.1 0 0 0-3-3L4.2 12.7l-.7 3.8Z" /></svg>
     </button>
     {editing && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(false); }}>
       <section role="dialog" aria-modal="true" aria-labelledby={`edit-title-${user.username}`} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900 sm:p-6">
