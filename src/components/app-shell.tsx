@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { Role } from "@/lib/session";
+import { SessionActivityMonitor } from "@/components/session-activity-monitor";
 
 type AppLink = { href: string; label: string; icon: "dashboard" | "contracts" | "users" | "new" };
 
@@ -58,6 +59,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-stone-50 text-ink dark:bg-carbon-950 dark:text-carbon-100 lg:flex">
+      <SessionActivityMonitor logoutAction={logoutAction} />
       {mobileOpen && <button aria-label="Cerrar menú" className="fixed inset-0 z-40 bg-carbon-950/50 backdrop-blur-[1px] lg:hidden" onClick={() => setMobileOpen(false)} />}
 
       <aside className={`fixed inset-y-0 left-0 z-50 flex w-[min(19rem,86vw)] flex-col border-r border-stone-200 bg-white transition-transform duration-200 dark:border-carbon-800 dark:bg-carbon-900 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
