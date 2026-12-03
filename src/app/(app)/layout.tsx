@@ -10,21 +10,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(isStaff(session) || session.role === "asesor" ? [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" as const }] : []),
     { href: "/contratos", label: "Contratos", icon: "contracts" as const },
     ...(session.role !== "legal" ? [{ href: "/contratos/nuevo", label: "Nuevo contrato", icon: "new" as const }] : []),
-    ...(session.role === "asesor" ? [{ href: "/perfil", label: "Mi perfil", icon: "users" as const }] : []),
+    ...(session.role === "asesor" || session.role === "admin" || session.role === "administrativo" ? [{ href: "/perfil", label: "Mi perfil", icon: "users" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? [{ href: "/plantillas", label: "Plantillas legales", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/configuracion-contratos", label: "Configuración de contratos", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/gestion-contratos", label: "Gestión de contratos", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
     ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
   ];
-  const [advisor, office] = await Promise.all([
-    session.role === "asesor" ? getUser(session.username) : Promise.resolve(null),
+  const [profileUser, office] = await Promise.all([
+    session.role === "asesor" || session.role === "admin" || session.role === "administrativo" ? getUser(session.username) : Promise.resolve(null),
     session.officeId ? getOffice(session.officeId) : Promise.resolve(null),
   ]);
 
   return (
     <AppShell
-      user={{ name: session.name, username: session.username, role: session.role, officeName: office?.name, platformAdmin: session.platformAdmin, avatarUrl: advisor?.advisorProfile?.photoId ? `/api/profile/avatar?id=${encodeURIComponent(advisor.advisorProfile.photoId)}` : undefined }}
+      user={{ name: session.name, username: session.username, role: session.role, officeName: office?.name, platformAdmin: session.platformAdmin, avatarUrl: profileUser?.advisorProfile?.photoId ? `/api/profile/avatar?id=${encodeURIComponent(profileUser.advisorProfile.photoId)}` : undefined }}
       links={links}
       logoutAction={logout}
     >

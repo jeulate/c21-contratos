@@ -16,6 +16,43 @@ type ManagedUser = {
 
 const roleLabel: Record<ManagedUser["role"], string> = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" };
 
+function PasswordResetForm({ username }: { username: string }) {
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const action = resetPassword.bind(null, username);
+
+  return <form action={action} className="flex min-w-[15rem] items-center gap-2" onSubmit={(event) => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (submitter?.name === "confirmed") {
+      setConfirming(false);
+      setShowPassword(false);
+      return;
+    }
+    event.preventDefault();
+    setConfirming(true);
+  }}>
+    <div className="relative min-w-0 flex-1">
+      <input name="password" type={showPassword ? "text" : "password"} minLength={8} required placeholder="Mínimo 8 caracteres" className="input w-full pr-12" autoComplete="new-password" aria-label={`Nueva contraseña de ${username}`} />
+      <button type="button" className="absolute inset-y-0 right-1 inline-flex w-9 items-center justify-center rounded-lg text-ink-mute transition hover:bg-stone-100 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 dark:text-carbon-400 dark:hover:bg-carbon-800 dark:hover:text-white" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showPassword} title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}>
+        {showPassword
+              ? <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 10s2.9-5.5 8.5-5.5 8.5 5.5 8.5 5.5-2.9 5.5-8.5 5.5S1.5 10 1.5 10Z" /><circle cx="10" cy="10" r="2.2" /></svg>
+              : <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m3 3 14 14M8.6 8.7a2 2 0 0 0 2.7 2.7" /><path d="M6.8 5.2A8.8 8.8 0 0 1 10 4.5c5.6 0 8.5 5.5 8.5 5.5a13 13 0 0 1-3 3.6M4.4 6.4C2.5 7.8 1.5 10 1.5 10s2.9 5.5 8.5 5.5c.9 0 1.7-.2 2.4-.5" /></svg>}
+      </button>
+    </div>
+    <button type="submit" className="btn-ghost">Cambiar</button>
+    {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+      <section role="alertdialog" aria-modal="true" aria-labelledby={`password-confirm-title-${username}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
+        <h3 id={`password-confirm-title-${username}`} className="text-lg font-semibold text-ink dark:text-white">Confirmar cambio de contraseña</h3>
+        <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">¿Deseas cambiar la contraseña de <span className="font-medium text-ink dark:text-white">{username}</span>? La contraseña nueva se guardará al confirmar.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={() => setConfirming(false)}>Cancelar</button>
+          <button type="submit" name="confirmed" value="yes" className="btn">Confirmar cambio</button>
+        </div>
+      </section>
+    </div>}
+  </form>;
+}
+
 export function UserManagementTable({
   users,
   offices,
@@ -73,10 +110,7 @@ export function UserManagementTable({
               {platformAdmin && <td className="td">{officeNames.get(user.officeId ?? "") ?? "Sin oficina"}</td>}
               <td className="td"><span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-ink-soft dark:bg-carbon-800 dark:text-carbon-300">{roleLabel[user.role]}</span></td>
               <td className="td"><span className={`inline-flex items-center gap-2 text-xs font-medium ${user.active ? "text-emerald-700 dark:text-emerald-400" : "text-ink-mute dark:text-carbon-400"}`}><span className={`h-1.5 w-1.5 rounded-full ${user.active ? "bg-emerald-500" : "bg-carbon-400"}`} />{user.active ? "Activo" : "Desactivado"}</span></td>
-              <td className="td">{restrictedUser ? <span className="text-xs text-ink-mute dark:text-carbon-500">{protectedUser ? "Cuenta protegida" : "Solo administrador"}</span> : <form action={resetPassword.bind(null, user.username)} className="flex gap-2">
-                <input name="password" type="password" minLength={8} placeholder="Mínimo 8 caracteres" className="input w-44" aria-label={`Nueva contraseña de ${user.username}`} />
-                <button className="btn-ghost">Cambiar</button>
-              </form>}</td>
+              <td className="td">{restrictedUser ? <span className="text-xs text-ink-mute dark:text-carbon-500">{protectedUser ? "Cuenta protegida" : "Solo administrador"}</span> : <PasswordResetForm username={user.username} />}</td>
               <td className="td">{restrictedUser ? <span className="text-xs text-ink-mute dark:text-carbon-500">{protectedUser ? "Cuenta de plataforma" : "Solo administrador"}</span> : <UserEditForm
                 user={{ username: user.username, name: user.name, role: user.role, officeId: user.officeId }}
                 offices={editOffices}
