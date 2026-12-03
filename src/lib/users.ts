@@ -9,6 +9,9 @@ export type User = {
   active: boolean;
   passwordHash: string;
   createdAt: string;
+  lastLoginAt?: string;
+  previousLoginAt?: string;
+  loginCount?: number;
   officeId?: string;
   platformAdmin?: boolean;
   advisorProfile?: AdvisorProfile;
@@ -30,6 +33,20 @@ export type AdvisorProfile = {
 const key = (u: string) => `user:${u.toLowerCase()}`;
 
 export const getUser = (username: string) => redis.global.get<User>(key(username));
+
+export async function recordUserLogin(username: string) {
+  const user = await getUser(username);
+  if (!user) throw new Error("Usuario no encontrado");
+  const lastLoginAt = new Date().toISOString();
+  const updated: User = {
+    ...user,
+    previousLoginAt: user.lastLoginAt,
+    lastLoginAt,
+    loginCount: (user.loginCount ?? 0) + 1,
+  };
+  await redis.global.set(key(username), updated);
+  return updated;
+}
 
 export async function listUsers(): Promise<User[]> {
   const officeId = getTenantContext();

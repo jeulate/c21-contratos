@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSession, requirePlatformAdmin, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
 import { COOKIE, signSession, Role } from "@/lib/session";
-import { AdvisorProfile, checkPassword, createUser, getUser, patchUser } from "@/lib/users";
+import { SESSION_MAX_AGE_SECONDS } from "@/lib/session-timeout";
+import { AdvisorProfile, checkPassword, createUser, getUser, patchUser, recordUserLogin } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
@@ -40,12 +41,17 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const office = user.officeId ? await getOffice(user.officeId) : null;
   const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
   if (!office || (!platformAdmin && !isOfficeAccessActive(office))) return { error: "El acceso de esta oficina está suspendido. Contacta a Administración." };
+  try {
+    user = await recordUserLogin(user.username);
+  } catch (error) {
+    console.error("No se pudo registrar la actividad de inicio de sesión.", error);
+  }
   (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 8,
+    maxAge: SESSION_MAX_AGE_SECONDS,
   });
   redirect("/dashboard");
 }
@@ -53,6 +59,31 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
 export async function logout() {
   (await cookies()).delete(COOKIE);
   redirect("/login");
+}
+
+
+export async function changeOwnPassword(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["asesor"]);
+  return withSessionTenant(session, async () => {
+    const parsed = z.object({
+      currentPassword: z.string().min(1, "Escribe tu contraseña actual."),
+      newPassword: z.string().min(8, "La nueva contraseña necesita al menos 8 caracteres.").max(128, "La contraseña supera el límite permitido."),
+      confirmPassword: z.string().min(1, "Confirma la nueva contraseña."),
+    }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos de la contraseña." };
+    if (parsed.data.newPassword !== parsed.data.confirmPassword) return { error: "La confirmación no coincide con la nueva contraseña." };
+    if (parsed.data.currentPassword === parsed.data.newPassword) return { error: "La nueva contraseña debe ser distinta a la actual." };
+
+    const user = await getUser(session.username);
+    if (!user || !(await checkPassword(user, parsed.data.currentPassword))) return { error: "La contraseña actual es incorrecta." };
+    try {
+      await patchUser(session.username, { password: parsed.data.newPassword });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo actualizar la contraseña." };
+    }
+    revalidatePath("/perfil");
+    return { ok: "Tu contraseña se actualizó correctamente.", revision: Date.now().toString() };
+  });
 }
 
 /* ---------- Contratos ---------- */

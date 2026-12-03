@@ -22,7 +22,7 @@ export default async function UsuariosPage() {
       </section>
       <section className="panel overflow-hidden">
         <UserManagementTable
-          users={users.map(({ username, name, role, active, officeId, platformAdmin }) => ({ username, name, role, active, officeId, platformAdmin }))}
+          users={users.map(({ username, name, role, active, officeId, platformAdmin, lastLoginAt, loginCount }) => ({ username, name, role, active, officeId, platformAdmin, lastLoginAt, loginCount }))}
           offices={offices.map(({ id, name, status }) => ({ id, name, status }))}
           currentUsername={me.username}
           platformAdmin={Boolean(me.platformAdmin)}

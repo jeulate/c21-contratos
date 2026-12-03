@@ -12,6 +12,8 @@ type ManagedUser = {
   active: boolean;
   officeId?: string;
   platformAdmin?: boolean;
+  lastLoginAt?: string;
+  loginCount?: number;
 };
 
 const roleLabel: Record<ManagedUser["role"], string> = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" };
@@ -80,6 +82,9 @@ export function UserManagementTable({
   const visiblePage = Math.min(page, pageCount);
   const visibleUsers = filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
   const editOffices = offices.map(({ id, name, status }) => ({ id, name, status }));
+  const formatLastLogin = (value?: string) => value
+    ? new Intl.DateTimeFormat("es-BO", { timeZone: "America/La_Paz", dateStyle: "short", timeStyle: "short" }).format(new Date(value))
+    : "Nunca";
 
   return <>
     <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-end sm:justify-between sm:px-6">
@@ -96,9 +101,9 @@ export function UserManagementTable({
       </div>
     </div>
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1050px]">
+      <table className="w-full min-w-[1250px]">
         <thead className="border-b border-stone-200 bg-stone-50/70 dark:border-carbon-800 dark:bg-carbon-950/50">
-          <tr><th className="th">Nombre</th><th className="th">Usuario</th>{platformAdmin && <th className="th">Oficina</th>}<th className="th">Rol</th><th className="th">Estado</th><th className="th">Nueva contraseña</th><th className="th">Edición</th><th className="th" /></tr>
+          <tr><th className="th">Nombre</th><th className="th">Usuario</th>{platformAdmin && <th className="th">Oficina</th>}<th className="th">Rol</th><th className="th">Estado</th><th className="th">Último acceso</th><th className="th">Accesos</th><th className="th">Nueva contraseña</th><th className="th">Edición</th><th className="th" /></tr>
         </thead>
         <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
           {visibleUsers.map((user) => {
@@ -110,6 +115,8 @@ export function UserManagementTable({
               {platformAdmin && <td className="td">{officeNames.get(user.officeId ?? "") ?? "Sin oficina"}</td>}
               <td className="td"><span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-ink-soft dark:bg-carbon-800 dark:text-carbon-300">{roleLabel[user.role]}</span></td>
               <td className="td"><span className={`inline-flex items-center gap-2 text-xs font-medium ${user.active ? "text-emerald-700 dark:text-emerald-400" : "text-ink-mute dark:text-carbon-400"}`}><span className={`h-1.5 w-1.5 rounded-full ${user.active ? "bg-emerald-500" : "bg-carbon-400"}`} />{user.active ? "Activo" : "Desactivado"}</span></td>
+              <td className="td whitespace-nowrap text-xs tabular-nums">{user.lastLoginAt ? <time dateTime={user.lastLoginAt}>{formatLastLogin(user.lastLoginAt)}</time> : <span className="text-ink-mute dark:text-carbon-500">Nunca</span>}</td>
+              <td className="td tabular-nums">{user.loginCount ?? 0}</td>
               <td className="td">{restrictedUser ? <span className="text-xs text-ink-mute dark:text-carbon-500">{protectedUser ? "Cuenta protegida" : "Solo administrador"}</span> : <PasswordResetForm username={user.username} />}</td>
               <td className="td">{restrictedUser ? <span className="text-xs text-ink-mute dark:text-carbon-500">{protectedUser ? "Cuenta de plataforma" : "Solo administrador"}</span> : <UserEditForm
                 user={{ username: user.username, name: user.name, role: user.role, officeId: user.officeId }}
@@ -121,7 +128,7 @@ export function UserManagementTable({
               <td className="td">{!restrictedUser && user.username.toLowerCase() !== currentUsername.toLowerCase() && <form action={toggleUser.bind(null, user.username, !user.active)}><button className="btn-ghost">{user.active ? "Desactivar" : "Activar"}</button></form>}</td>
             </tr>;
           })}
-          {visibleUsers.length === 0 && <tr><td colSpan={platformAdmin ? 8 : 7} className="px-5 py-10 text-center text-sm text-ink-mute dark:text-carbon-400">No se encontraron usuarios con esa búsqueda.</td></tr>}
+          {visibleUsers.length === 0 && <tr><td colSpan={platformAdmin ? 10 : 9} className="px-5 py-10 text-center text-sm text-ink-mute dark:text-carbon-400">No se encontraron usuarios con esa búsqueda.</td></tr>}
         </tbody>
       </table>
     </div>
