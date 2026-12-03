@@ -51,7 +51,7 @@ function OfficeSubscriptionForm({ office }: { office: Office }) {
   }
 
   return <>
-    <form ref={formRef} action={action} className="flex flex-col gap-3 rounded-xl border border-stone-200 p-4 dark:border-carbon-700 lg:flex-row lg:items-end">
+    <form ref={formRef} action={action} className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-stone-200 p-4 dark:border-carbon-700 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-end">
       <input ref={statusRef} type="hidden" name="status" defaultValue={office.status} />
       <div className="min-w-0 flex-1"><p className="font-semibold text-ink dark:text-white">{office.name}</p><p className="mt-1 break-all text-xs text-ink-mute dark:text-carbon-400">Carpeta Bunny: <code>{office.storagePrefix}/</code></p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Creada {new Date(office.createdAt).toLocaleDateString("es-BO", { timeZone: "America/La_Paz" })}</p></div>
       <div><label className="label" htmlFor={`office-expiry-${office.id}`}>Vigente hasta</label><input id={`office-expiry-${office.id}`} name="subscriptionEndsOn" type="date" className="input min-w-40" defaultValue={office.subscriptionEndsOn ?? ""} onChange={() => formRef.current?.requestSubmit()} /><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{daysRemaining === null ? "Sin vencimiento programado" : expired ? "Suscripción vencida" : daysRemaining === 0 ? "Vence hoy" : `Vence en ${daysRemaining} día${daysRemaining === 1 ? "" : "s"}`}</p></div>
@@ -63,7 +63,7 @@ function OfficeSubscriptionForm({ office }: { office: Office }) {
           <span aria-hidden="true" className="relative h-6 w-11 rounded-full bg-carbon-300 transition-colors peer-checked:bg-gold-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold-600 dark:bg-carbon-700 dark:peer-checked:bg-gold-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
         </label>
       </div>
-      {(state.error || state.ok) && <p role={state.error ? "alert" : "status"} className={`text-xs lg:basis-full ${state.error ? "text-red-600 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>{state.error ?? state.ok}</p>}
+      {(state.error || state.ok) && <p role={state.error ? "alert" : "status"} className={`text-xs lg:col-span-full ${state.error ? "text-red-600 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>{state.error ?? state.ok}</p>}
     </form>
     {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
       <section role="alertdialog" aria-modal="true" aria-labelledby={`office-access-title-${office.id}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
