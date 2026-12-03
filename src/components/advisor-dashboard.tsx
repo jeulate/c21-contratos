@@ -6,40 +6,38 @@ import { formatBoliviaDateTime } from "@/lib/format-date-time";
 
 const timeZone = "America/La_Paz";
 
-type ReviewNotification = {
+type PendingObservation = {
   id: string;
   contractId: string;
   client: string;
   contractType: string;
-  kind: "observed" | "approved" | "rejected";
   at: string;
   by: string;
-  reason?: string;
+  message: string;
 };
 
-function getReviewNotifications(contracts: Contract[]): ReviewNotification[] {
-  const latestByContract = new Map<string, ReviewNotification>();
-  for (const contract of contracts) {
-    for (const entry of contract.history ?? []) {
-      const observed = entry.changes.includes("Cambió estado de revision a observado");
-      const approved = entry.changes.includes("Cambió estado de revision a firmado");
-      const rejected = entry.changes.includes("Cambió estado de revision a anulado");
-      if (!observed && !approved && !rejected) continue;
-      const current = latestByContract.get(contract.id);
-      if (current && current.at.localeCompare(entry.at) >= 0) continue;
-      latestByContract.set(contract.id, {
-        id: `${contract.id}-${entry.at}-${observed ? "observed" : approved ? "approved" : "rejected"}`,
-        contractId: contract.id,
-        client: contract.cliente,
-        contractType: typeLabel(contract.tipo),
-        kind: observed ? "observed" : approved ? "approved" : "rejected",
-        at: entry.at,
-        by: entry.by,
-        reason: entry.changes.find((change) => change.startsWith("Motivo: "))?.slice("Motivo: ".length),
-      });
-    }
-  }
-  return [...latestByContract.values()].sort((a, b) => b.at.localeCompare(a.at));
+function getPendingObservations(contracts: Contract[]): PendingObservation[] {
+  return contracts.flatMap((contract) => {
+    // Solo mostramos contratos que siguen esperando corrección del asesor.
+    // Al reenviarse a revisión o aprobarse, salen inmediatamente de esta lista.
+    if (contract.estado !== "observado") return [];
+    const observations = contract.observations?.length
+      ? contract.observations
+      : contract.observacion
+        ? [{ id: `legacy-${contract.id}`, message: contract.observacion, by: contract.updatedBy, at: contract.updatedAt }]
+        : [];
+    const pending = observations.findLast((observation) => !observation.resolvedAt);
+    if (!pending) return [];
+    return [{
+      id: `${contract.id}-${pending.id}`,
+      contractId: contract.id,
+      client: contract.cliente,
+      contractType: typeLabel(contract.tipo),
+      at: pending.at,
+      by: pending.by,
+      message: pending.message,
+    }];
+  }).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 function boliviaDate(value: Date) {
@@ -109,10 +107,10 @@ export function AdvisorDashboard({ advisorName, contracts }: { advisorName: stri
     .filter((contract) => contract.estado === "firmado")
     .map((contract) => ({ contract, approvedAt: getApprovedAt(contract) }))
     .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt));
-  const visibleApproved = approved.slice(0, 4);
+  const visibleApproved = approved.slice(0, 3);
   const pendingReview = contracts.filter((contract) => contract.estado === "revision").length;
-  const reviewNotifications = getReviewNotifications(contracts);
-  const visibleNotifications = reviewNotifications.slice(0, 4);
+  const pendingObservations = getPendingObservations(contracts);
+  const visibleObservations = pendingObservations.slice(0, 4);
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -134,35 +132,31 @@ export function AdvisorDashboard({ advisorName, contracts }: { advisorName: stri
         <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
       </div>
 
-      <section aria-label="Notificaciones de revisión de contratos" aria-live="polite" className="panel overflow-hidden">
+      <section aria-label="Observaciones pendientes de contratos" aria-live="polite" className="panel overflow-hidden">
         <div className="flex flex-col gap-2 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <h2 className="text-base font-semibold text-ink dark:text-white">Actualizaciones de revisión</h2>
-            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Observaciones, aprobaciones y rechazos de Legal o Administración</p>
+            <h2 className="text-base font-semibold text-ink dark:text-white">Observaciones pendientes</h2>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Solicitudes de Legal o Administración que requieren tu atención</p>
           </div>
-          <span className="text-xs tabular-nums text-ink-mute dark:text-carbon-400">{reviewNotifications.length} actualización{reviewNotifications.length === 1 ? "" : "es"}</span>
+          <span className="text-xs tabular-nums text-ink-mute dark:text-carbon-400">{pendingObservations.length} observación{pendingObservations.length === 1 ? " pendiente" : "es pendientes"}</span>
         </div>
-        {visibleNotifications.length ? <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
-          {visibleNotifications.map((notification) => {
-            const observed = notification.kind === "observed";
-            const rejected = notification.kind === "rejected";
-            return <li key={notification.id}>
-              <Link href={`/contratos/${notification.contractId}`} className="flex flex-col gap-3 px-5 py-4 transition hover:bg-gold-50/40 dark:hover:bg-carbon-800/40 sm:flex-row sm:items-center sm:gap-5 sm:px-6">
-                <span className={`inline-flex w-fit shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold ${observed ? "bg-amber-100 text-amber-900 dark:bg-gold-500/15 dark:text-gold-200" : rejected ? "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-200" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200"}`}>{observed ? "Observación" : rejected ? "Rechazado" : "Aprobado"}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-ink dark:text-white">{notification.contractType} · {notification.client}</span>
-                  <span className="mt-1 block text-xs text-ink-mute dark:text-carbon-400">Contrato #{notification.contractId} · {observed ? "Requiere correcciones" : rejected ? "No fue aprobado" : "Listo para continuar"}{notification.reason ? ` · ${notification.reason}` : ""}</span>
-                </span>
-                <span className="shrink-0 text-xs text-ink-mute dark:text-carbon-400">{notification.by}<time dateTime={notification.at} className="mt-1 block tabular-nums">{formatBoliviaDateTime(notification.at)}</time></span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-300">Ver contrato<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-              </Link>
-            </li>;
-          })}
+        {visibleObservations.length ? <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
+          {visibleObservations.map((observation) => <li key={observation.id}>
+            <Link href={`/contratos/${observation.contractId}`} className="flex flex-col gap-3 px-5 py-4 transition hover:bg-gold-50/40 dark:hover:bg-carbon-800/40 sm:flex-row sm:items-center sm:gap-5 sm:px-6">
+              <span className="inline-flex w-fit shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-gold-500/15 dark:text-gold-200">Observación</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink dark:text-white">{observation.contractType} · {observation.client}</span>
+                <span className="mt-1 block text-xs text-ink-mute dark:text-carbon-400">Contrato #{observation.contractId} · {observation.message}</span>
+              </span>
+              <span className="shrink-0 text-xs text-ink-mute dark:text-carbon-400">{observation.by}<time dateTime={observation.at} className="mt-1 block tabular-nums">{formatBoliviaDateTime(observation.at)}</time></span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-gold-700 dark:text-gold-300">Atender<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4"><path d="M4 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+            </Link>
+          </li>)}
         </ul> : <div className="px-5 py-9 text-center sm:px-6">
-          <p className="text-sm font-medium text-ink dark:text-white">No tienes observaciones, aprobaciones ni rechazos recientes.</p>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Cuando Legal o Administración actualice uno de tus contratos, aparecerá aquí.</p>
+          <p className="text-sm font-medium text-ink dark:text-white">No tienes observaciones pendientes.</p>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Al reenviar la corrección, la observación dejará de aparecer aquí.</p>
         </div>}
-        {reviewNotifications.length > visibleNotifications.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver todos mis contratos →</Link></div>}
+        {pendingObservations.length > visibleObservations.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos?estado=observado" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver todas las observaciones →</Link></div>}
       </section>
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
@@ -200,7 +194,7 @@ export function AdvisorDashboard({ advisorName, contracts }: { advisorName: stri
           <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
               <h2 className="text-base font-semibold text-ink dark:text-white">Contratos aprobados</h2>
-              <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Contratos firmados y listos para consultar</p>
+              <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Tres aprobaciones más recientes, listas para consultar</p>
             </div>
             <Link href="/contratos?estado=firmado" className="text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ver aprobados →</Link>
           </div>
