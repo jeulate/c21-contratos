@@ -79,7 +79,7 @@ export function ContractPhoneInput({
   return (
     <div className="flex min-w-0 items-start">
       <input type="hidden" name={name} value={submittedValue} />
-      <div className="w-24 shrink-0 sm:w-28">
+      <div className="w-20 shrink-0 sm:w-24">
         <CorporateSelect
           id={`${id}-country`}
           options={countryOptions}
@@ -89,7 +89,7 @@ export function ContractPhoneInput({
           searchPlaceholder="Buscar país o prefijo..."
           ariaLabel={`Código telefónico de ${country.name} ${country.dial}`}
           containerClassName="w-full"
-          triggerClassName="rounded-r-none border-r-0 px-1.5 text-xs sm:px-2 sm:text-sm"
+          triggerClassName="rounded-r-none border-r-0 px-1 text-xs sm:px-1.5 sm:text-sm"
         />
       </div>
       <input
