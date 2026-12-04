@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import { saveSignedContractEvidenceAction, type FormState } from "@/app/actions";
-import { MAX_CONTRACT_EVIDENCE_IMAGES } from "@/lib/contract-evidence-constants";
+import { MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_SOURCE_BYTES } from "@/lib/contract-evidence-constants";
 import { compressBrowserImageToWebp } from "@/lib/compress-browser-image";
 
 type UploadPhoto = {
@@ -15,7 +15,6 @@ type UploadPhoto = {
   error?: string;
 };
 
-const MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export function SignedContractEvidenceUploader({ contractId, existingCount, locked, replacementCount = 0 }: { contractId: string; existingCount: number; locked: boolean; replacementCount?: number }) {
@@ -78,8 +77,8 @@ export function SignedContractEvidenceUploader({ contractId, existingCount, lock
         setSelectionError("Usa fotografías JPG, PNG o WebP. Los archivos HEIC y SVG no están admitidos.");
         continue;
       }
-      if (file.size > MAX_ORIGINAL_BYTES) {
-        setSelectionError("Cada fotografía original debe pesar como máximo 20 MB.");
+      if (file.size > MAX_CONTRACT_EVIDENCE_SOURCE_BYTES) {
+        setSelectionError("Cada fotografía original debe pesar como máximo 50 MB. Se reducirá a WebP antes de subirla.");
         continue;
       }
       additions.push({ file, photo: { id: crypto.randomUUID(), name: file.name, previewUrl: URL.createObjectURL(file), status: "queued" } });
@@ -158,7 +157,7 @@ export function SignedContractEvidenceUploader({ contractId, existingCount, lock
         className={`rounded-2xl border-2 border-dashed px-5 py-7 text-center transition ${dragging ? "border-gold-600 bg-gold-50 dark:bg-gold-500/10" : "border-stone-300 bg-stone-50/70 dark:border-carbon-700 dark:bg-carbon-950/40"}`}
       >
         <p className="text-sm font-semibold text-ink dark:text-white">Arrastra las fotografías aquí</p>
-        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{replacementCount > 0 ? `Selecciona exactamente ${replacementCount} fotografía${replacementCount === 1 ? "" : "s"} para reemplazar las solicitadas.` : "JPG, PNG o WebP · hasta 20 MB originales por imagen."}</p>
+        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{replacementCount > 0 ? `Selecciona exactamente ${replacementCount} fotografía${replacementCount === 1 ? "" : "s"} para reemplazar las solicitadas.` : "JPG, PNG o WebP · hasta 50 MB originales por imagen; se convierte a WebP antes de subirla."}</p>
         <button type="button" className="btn-ghost mt-4" onClick={() => inputRef.current?.click()} disabled={busy || remaining <= 0}>
           {busy ? "Procesando fotografías…" : remaining <= 0 ? "Límite alcanzado" : "Seleccionar fotografías"}
         </button>

@@ -7,6 +7,7 @@ import type { ContractTemplateVersion } from "./contract-templates";
 import { CURRENCY_NAMES, CURRENCY_SYMBOLS, type Currency } from "./contract-types";
 
 const value = (record: Record<string, string>, key: string) => record[key] ?? "";
+const uppercaseName = (name: string) => name.toLocaleUpperCase("es-BO");
 
 /** Docxtemplater's default parser treats dotted tags as literal property names. */
 const nestedTagParser = (tag: string) => ({
@@ -19,7 +20,11 @@ const nestedTagParser = (tag: string) => ({
 });
 
 export function buildContractTemplateData(contract: Contract) {
-  const extras = contract.extras ?? {};
+  const sourceExtras = contract.extras ?? {};
+  const extras = {
+    ...sourceExtras,
+    ...(sourceExtras.owner2Name ? { owner2Name: uppercaseName(sourceExtras.owner2Name) } : {}),
+  };
   const profile: Partial<AdvisorProfile> = contract.asesorProfileSnapshot ?? {};
   const currency = contract.moneda as Currency;
   const currencyName = contract.monedaNombre ?? CURRENCY_NAMES[currency] ?? contract.moneda;
@@ -28,7 +33,7 @@ export function buildContractTemplateData(contract: Contract) {
   const parsedDate = new Date(`${contract.fecha}T12:00:00`);
   const dateLong = Number.isNaN(parsedDate.getTime()) ? contract.fecha : parsedDate.toLocaleDateString("es-BO", { day: "numeric", month: "long", year: "numeric" });
   const owner1 = {
-    fullName: contract.cliente,
+    fullName: uppercaseName(contract.cliente),
     identityNumber: contract.clienteDoc,
     identityIssuedIn: value(extras, "owner1IssuedIn"),
     address: value(extras, "owner1Address"),
@@ -36,7 +41,7 @@ export function buildContractTemplateData(contract: Contract) {
     whatsapp: value(extras, "owner1Whatsapp"),
   };
   const owner2 = {
-    fullName: value(extras, "owner2Name"),
+    fullName: uppercaseName(value(extras, "owner2Name")),
     identityNumber: value(extras, "owner2IdentityNumber"),
     identityIssuedIn: value(extras, "owner2IssuedIn"),
     address: value(extras, "owner2Address"),
@@ -46,7 +51,7 @@ export function buildContractTemplateData(contract: Contract) {
   const owners = [
     { ...owner1, number: "1" },
     ...(owner2.fullName.trim() ? [{ ...owner2, number: "2" }] : []),
-    ...(contract.additionalOwners ?? []).map((owner, index) => ({ ...owner, email: "", whatsapp: "", number: String(index + 3) })),
+    ...(contract.additionalOwners ?? []).map((owner, index) => ({ ...owner, fullName: uppercaseName(owner.fullName), email: "", whatsapp: "", number: String(index + 3) })),
   ];
   const property = {
     reference: contract.propiedad,
@@ -75,7 +80,7 @@ export function buildContractTemplateData(contract: Contract) {
     liens: value(extras, "propertyLiens"),
   };
   const advisor = {
-    fullName: profile.fullName ?? contract.asesorNombre,
+    fullName: uppercaseName(profile.fullName ?? contract.asesorNombre),
     identityNumber: profile.identityNumber ?? "",
     identityIssuedIn: profile.identityIssuedIn ?? "",
     address: profile.address ?? "",
@@ -110,7 +115,7 @@ export function buildContractTemplateData(contract: Contract) {
     property,
     advisor,
     contract: contractData,
-    client: { name: contract.cliente, document: contract.clienteDoc },
+    client: { name: uppercaseName(contract.cliente), document: contract.clienteDoc },
     propertyName: contract.propiedad,
     amount,
     currency: contract.moneda,
