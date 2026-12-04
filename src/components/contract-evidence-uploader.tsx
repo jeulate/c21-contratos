@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Image from "next/image";
-import { MAX_CONTRACT_EVIDENCE_IMAGES, MIN_CONTRACT_EVIDENCE_IMAGES } from "@/lib/contract-evidence-constants";
+import { MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_SOURCE_BYTES, MIN_CONTRACT_EVIDENCE_IMAGES } from "@/lib/contract-evidence-constants";
 import { compressBrowserImageToWebp } from "@/lib/compress-browser-image";
 
 type UploadItem = {
@@ -16,7 +16,6 @@ type UploadItem = {
   error?: string;
 };
 
-const MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 export function ContractEvidenceUploader({
   sessionId,
@@ -100,8 +99,8 @@ export function ContractEvidenceUploader({
         setSelectionError("Usa imágenes JPG, PNG o WebP. Los archivos SVG y HEIC no están admitidos.");
         continue;
       }
-      if (file.size > MAX_ORIGINAL_BYTES) {
-        setSelectionError("Cada imagen original debe pesar menos de 20 MB.");
+      if (file.size > MAX_CONTRACT_EVIDENCE_SOURCE_BYTES) {
+        setSelectionError("Cada imagen original debe pesar como máximo 50 MB. Se reducirá a WebP antes de subirla.");
         continue;
       }
       const id = crypto.randomUUID();
@@ -179,7 +178,7 @@ export function ContractEvidenceUploader({
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0L7 9m5-5 5 5M4 16.5v1A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5v-1" /></svg>
         </span>
         <p className="mt-3 text-sm font-semibold text-ink dark:text-white">Arrastra y suelta tus imágenes aquí</p>
-        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">JPG, PNG o WebP · máximo 20 MB por imagen original</p>
+        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">JPG, PNG o WebP · máximo 50 MB por imagen original; se convierte a WebP antes de subirla</p>
         <button type="button" className="btn-ghost mt-4" onClick={() => inputRef.current?.click()} disabled={items.length >= MAX_CONTRACT_EVIDENCE_IMAGES}>Seleccionar imágenes</button>
         <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={handleSelection} />
       </div>
