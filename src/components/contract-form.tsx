@@ -19,6 +19,7 @@ import { ContractPhoneInput } from "./contract-phone-input";
 const textOnlyPattern = String.raw`[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]*`;
 const phonePattern = String.raw`\+?[0-9][0-9\s().-]{5,19}`;
 const identityNumberPattern = String.raw`[0-9]{4,12}(?:-(?=[A-Za-z0-9]{2,3}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{2,3})?`;
+const PROPERTY_ADDRESS_CONTRACT_TYPES = new Set(["exclusiva-venta", "exclusiva-alquiler", "exclusiva-anticretico"]);
 type FieldValidation = { status: "error" | "success"; message?: string };
 
 function validationMessage(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, label: string) {
@@ -49,6 +50,11 @@ function SectionIcon({ type }: { type: "contract" | "owner" | "property" | "amou
 export function ContractForm({ contract, advisorProfile, profileSectionTitle = "Datos del asesor", currencyByType, currencyCatalog = [], canChangeCurrency = false, formOptions, canManageState = true, evidenceSessionId, availableContractTypes }: { contract?: Contract; advisorProfile?: AdvisorProfile; profileSectionTitle?: string; currencyByType?: Record<string, Currency>; currencyCatalog?: CurrencyDefinition[]; canChangeCurrency?: boolean; formOptions?: ContractFormOptions; canManageState?: boolean; evidenceSessionId?: string; availableContractTypes?: ContractType[] }) {
   const typeOptions = availableContractTypes ?? CONTRACT_TYPES;
   const [tipo, setTipo] = useState(contract?.tipo ?? typeOptions[0]?.id ?? CONTRACT_TYPES[0].id);
+  const [propertyReference, setPropertyReference] = useState(contract?.propiedad ?? "");
+  const [propertyAddress, setPropertyAddress] = useState(() => {
+    const savedAddress = contract?.extras.propertyAddress;
+    return typeof savedAddress === "string" && savedAddress.trim() ? savedAddress : contract?.propiedad ?? "";
+  });
   const [selectedCurrencyCode, setSelectedCurrencyCode] = useState(contract?.moneda ?? currencyByType?.[contract?.tipo ?? CONTRACT_TYPES[0].id] ?? "BOB");
   const [monto, setMonto] = useState(contract ? String(contract.monto) : "");
   const [vigenciaCantidad, setVigenciaCantidad] = useState(contract?.vigenciaCantidad ? String(contract.vigenciaCantidad) : "");
@@ -140,7 +146,10 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="tipo">Tipo de contrato</label>
-            <CorporateSelect id="tipo" name="tipo" value={tipo} options={typeOptions.map((item) => ({ value: item.id, label: item.label }))} onValueChange={setTipo} required />
+            <CorporateSelect id="tipo" name="tipo" value={tipo} options={typeOptions.map((item) => ({ value: item.id, label: item.label }))} onValueChange={(value) => {
+              if (PROPERTY_ADDRESS_CONTRACT_TYPES.has(value) && !PROPERTY_ADDRESS_CONTRACT_TYPES.has(tipo)) setPropertyAddress(propertyReference);
+              setTipo(value);
+            }} required />
           </div>
           <div>
             <label className="label" htmlFor="fecha">Fecha del contrato</label>
@@ -181,7 +190,11 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
         </div></div>
         <div>
           <label className="label" htmlFor="propiedad">{tipo === "exclusiva-rural" ? "Referencia / ubicación de la propiedad" : "Dirección o referencia del inmueble"}</label>
-          <input id="propiedad" name="propiedad" defaultValue={contract?.propiedad} className={`input ${validationClass("propiedad")}`} placeholder="Ej.: Av. Beni, 4.º anillo, edificio Los Álamos" aria-invalid={fieldValidation.propiedad?.status === "error"} aria-describedby={fieldValidation.propiedad ? "propiedadFeedback" : undefined} required />
+          <input id="propiedad" name="propiedad" value={propertyReference} onChange={(event) => {
+            const value = event.currentTarget.value;
+            setPropertyReference(value);
+            if (PROPERTY_ADDRESS_CONTRACT_TYPES.has(tipo)) setPropertyAddress(value);
+          }} className={`input ${validationClass("propiedad")}`} placeholder="Ej.: Av. Beni, 4.º anillo, edificio Los Álamos" aria-invalid={fieldValidation.propiedad?.status === "error"} aria-describedby={fieldValidation.propiedad ? "propiedadFeedback" : undefined} required />
           {fieldFeedback("propiedad")}
         </div>
       </section>
@@ -343,12 +356,14 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 maxLength={field.validation === "identity" ? 16 : undefined}
                 aria-invalid={fieldValidation[fieldId]?.status === "error"}
                 aria-describedby={[field.validation === "identity" ? `${fieldId}Help` : "", fieldValidation[fieldId] ? `${fieldId}Feedback` : ""].filter(Boolean).join(" ") || undefined}
-                defaultValue={defaultValue}
+                value={field.key === "propertyAddress" ? propertyAddress : undefined}
+                defaultValue={field.key === "propertyAddress" ? undefined : defaultValue}
+                onChange={field.key === "propertyAddress" ? (event) => setPropertyAddress(event.currentTarget.value) : undefined}
                 className={`input min-w-0 flex-1 ${validationClass(fieldId)}`}
                 required={field.required}
               />;
               return (
-                <div key={`${tipo}-${field.key}`} className={field.type === "textarea" || isAmountInWords ? "sm:col-span-2" : ""}>
+                <div key={`${tipo}-${field.key}`} className={field.type === "textarea" || field.type === "tel" || isAmountInWords ? "sm:col-span-2" : ""}>
                   <label className="label" htmlFor={fieldId}>{fieldLabel}{field.required ? "" : " (opcional)"}</label>
                   {field.type === "textarea" ? <textarea id={fieldId} name={fieldId} rows={3} defaultValue={defaultValue} className={`input ${validationClass(fieldId)}`} placeholder={placeholder} aria-invalid={fieldValidation[fieldId]?.status === "error"} aria-describedby={fieldValidation[fieldId] ? `${fieldId}Feedback` : undefined} required={field.required} /> : isAmountInWords ? <input id={fieldId} name={fieldId} value={amountWords} readOnly className="input bg-stone-50 uppercase dark:bg-carbon-950" placeholder={placeholder} aria-describedby="amountInWordsHelp" required={field.required} /> : unit ? <div className="flex min-w-0 items-stretch">{input}<span aria-hidden="true" className="inline-flex shrink-0 items-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-50 px-3 text-sm font-semibold text-ink-soft dark:border-carbon-700 dark:bg-carbon-950 dark:text-carbon-200">{unit}</span></div> : input}
                   {(field.type === "email" || field.type === "tel") && fieldFeedback(fieldId, field.type === "email" ? "Correo electrónico válido." : "Número de WhatsApp válido.")}
