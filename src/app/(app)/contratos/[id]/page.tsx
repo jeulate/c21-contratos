@@ -52,7 +52,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
       <div className="grid gap-5 xl:grid-cols-2">
         {canReview && <div className="space-y-5">
           <ContractStatePanel id={c.id} currentState={c.estado} allowedStates={allowedContractTransitions(c.estado)} />
-          {c.templateVersionId && <ContractDocumentPreview contractId={c.id} canDownload />}
+          {c.templateVersionId && <ContractDocumentPreview contractId={c.id} canDownload canZoom={canReview} />}
           {!c.templateVersionId && <section className="panel p-5">
             <h2 className="text-sm font-semibold text-ink dark:text-white">Vista previa Word</h2>
             <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Este contrato no tiene una plantilla Word versionada asociada.</p>

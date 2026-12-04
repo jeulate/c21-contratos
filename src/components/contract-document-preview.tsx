@@ -130,7 +130,7 @@ function preparePdfContractAlignment(contract: HTMLElement) {
   }
 }
 
-export function ContractDocumentPreview({ contractId, canDownload = true }: { contractId: string; canDownload?: boolean }) {
+export function ContractDocumentPreview({ contractId, canDownload = true, canZoom = false }: { contractId: string; canDownload?: boolean; canZoom?: boolean }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const styleRef = useRef<HTMLDivElement>(null);
   const htmlFrameRef = useRef<HTMLIFrameElement>(null);
@@ -139,6 +139,22 @@ export function ContractDocumentPreview({ contractId, canDownload = true }: { co
   const [htmlDocument, setHtmlDocument] = useState("");
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    if (!maximized) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMaximized(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [maximized]);
 
   useEffect(() => {
     let cancelled = false;
@@ -391,14 +407,24 @@ export function ContractDocumentPreview({ contractId, canDownload = true }: { co
   }
 
   return (
-    <section className="panel overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">
+    <section className={maximized ? "fixed inset-0 z-[130] flex flex-col overflow-hidden bg-white text-ink dark:bg-carbon-950 dark:text-white" : "panel overflow-hidden"}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">
         <div>
           <h2 className="text-sm font-semibold text-ink dark:text-white">Vista previa del contrato</h2>
           <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Se genera con la versión de plantilla asignada a este contrato.</p>
           {pageCount !== null && <p className="mt-1 text-xs font-medium text-gold-800 dark:text-gold-300">{pageCount} {pageCount === 1 ? "página" : "páginas"}{htmlDocument ? " · A4 vertical · impresión" : " · formato definido en Word"}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canZoom && !status && <div className="flex items-center gap-1 rounded-xl border border-stone-200 p-1 dark:border-carbon-700" aria-label="Controles de zoom del contrato">
+            <button type="button" onClick={() => setZoom((value) => Math.max(0.75, Number((value - 0.25).toFixed(2))))} disabled={zoom <= 0.75} aria-label="Alejar contrato" className="rounded-lg px-2.5 py-1.5 text-sm hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-carbon-800">−</button>
+            <span className="min-w-12 text-center text-xs font-semibold tabular-nums">{Math.round(zoom * 100)}%</span>
+            <button type="button" onClick={() => setZoom((value) => Math.min(2.5, Number((value + 0.25).toFixed(2))))} disabled={zoom >= 2.5} aria-label="Ampliar contrato" className="rounded-lg px-2.5 py-1.5 text-sm hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-carbon-800">+</button>
+            <button type="button" onClick={() => setZoom(1)} aria-label="Restablecer zoom del contrato" className="rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-stone-100 dark:hover:bg-carbon-800">Restablecer</button>
+          </div>}
+          {canZoom && !status && <button type="button" onClick={() => setMaximized((value) => !value)} aria-label={maximized ? "Restaurar vista del contrato" : "Maximizar vista del contrato"} className="btn-ghost">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4"><path d={maximized ? "M7 3v4H3M13 3v4h4M7 17v-4H3m10 4v-4h4" : "M3 7V3h4m6 0h4v4M3 13v4h4m6 0h4v-4"} strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <span>{maximized ? "Restaurar" : "Maximizar"}</span>
+          </button>}
           {canDownload && !status && <>
             <button type="button" className="btn-ghost" onClick={printDocument}>Imprimir</button>
             <button type="button" className="btn" disabled={downloadingPdf} onClick={downloadPdf}>{downloadingPdf ? "Generando PDF…" : "Descargar PDF"}</button>
@@ -409,12 +435,12 @@ export function ContractDocumentPreview({ contractId, canDownload = true }: { co
       {canDownload && !status && <p className="border-b border-stone-100 px-5 py-2 text-xs text-ink-mute dark:border-carbon-800 dark:text-carbon-400 sm:px-6">El archivo PDF se genera y descarga directamente.</p>}
       {status && <p className="p-5 text-sm text-ink-mute dark:text-carbon-400">{status}</p>}
       {error && <p role="alert" className="p-5 text-sm text-red-700">{error}</p>}
-      {htmlDocument && <div className="max-h-[80vh] overflow-auto bg-stone-100 p-3 dark:bg-carbon-950 sm:p-6">
-        <iframe ref={htmlFrameRef} title="Vista previa imprimible del contrato" srcDoc={htmlDocument} sandbox="allow-same-origin allow-modals" onLoad={measureHtmlPages} className="h-[75vh] w-full rounded-lg border border-stone-200 bg-white dark:border-carbon-700" />
+      {htmlDocument && <div className={`${maximized ? "min-h-0 flex-1" : "max-h-[80vh]"} overflow-auto bg-stone-100 p-3 dark:bg-carbon-950 sm:p-6`}>
+        <iframe ref={htmlFrameRef} title="Vista previa imprimible del contrato" srcDoc={htmlDocument} sandbox="allow-same-origin allow-modals" onLoad={measureHtmlPages} className={`${maximized ? "h-full min-h-[75vh]" : "h-[75vh]"} w-full origin-top-left rounded-lg border border-stone-200 bg-white dark:border-carbon-700`} style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }} />
       </div>}
-      {!htmlDocument && <div className="max-h-[80vh] overflow-auto bg-stone-100 p-3 dark:bg-carbon-950 sm:p-6">
+      {!htmlDocument && <div className={`${maximized ? "min-h-0 flex-1" : "max-h-[80vh]"} overflow-auto bg-stone-100 p-3 dark:bg-carbon-950 sm:p-6`}>
         <div ref={styleRef} />
-        <div ref={bodyRef} />
+        <div ref={bodyRef} className="origin-top-left" style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }} />
       </div>}
     </section>
   );
