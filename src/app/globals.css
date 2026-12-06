@@ -281,3 +281,15 @@ html.dark .flatpickr-months .flatpickr-next-month { color: #beaf87; fill: #beaf8
   color: #858585;
   pointer-events: none;
 }
+
+.rich-observation-editor ol {
+  list-style: decimal;
+  list-style-position: inside;
+  padding-left: 1.25rem;
+}
+
+.rich-observation-editor ul {
+  list-style: disc;
+  list-style-position: inside;
+  padding-left: 1.25rem;
+}

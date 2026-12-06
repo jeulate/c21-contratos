@@ -24,7 +24,7 @@ export function AdvisorReviewNotifications({
   const [readIds, setReadIds] = useState(() => new Set(readNotificationIds));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const unread = notifications.filter((notification) => !readIds.has(notification.id));
+  const unread = notifications.filter((notification) => !readIds.has(notification.id)).slice(0, 3);
 
   async function openNotification(event: MouseEvent<HTMLAnchorElement>, notification: AdvisorReviewNotification) {
     event.preventDefault();
@@ -48,10 +48,10 @@ export function AdvisorReviewNotifications({
     <section aria-label="Actualizaciones de revisión de contratos" aria-live="polite" className="panel overflow-hidden">
       <div className="flex flex-col gap-2 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <h2 className="text-base font-semibold text-ink dark:text-white">Observaciones y actualizaciones</h2>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Avisos de Legal o Administración sobre tus contratos. Se retiran al abrirlos.</p>
+          <h2 className="text-base font-semibold text-ink dark:text-white">Actualizaciones de revisión</h2>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Hasta 3 avisos recientes, uno por contrato. Se retiran al abrirlos.</p>
         </div>
-        <span className="text-xs tabular-nums text-ink-mute dark:text-carbon-400">{unread.length} aviso{unread.length === 1 ? "" : "s"} pendiente{unread.length === 1 ? "" : "s"}</span>
+        <span className="text-xs tabular-nums text-ink-mute dark:text-carbon-400">{unread.length} aviso{unread.length === 1 ? "" : "s"} reciente{unread.length === 1 ? "" : "s"}</span>
       </div>
 
       {error && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200 sm:px-6">{error}</p>}

@@ -87,7 +87,7 @@ export async function markSignedContractNotificationAsRead(id: string, username:
 }
 
 export function listAdvisorReviewNotifications(contracts: Contract[]): AdvisorReviewNotification[] {
-  return contracts.flatMap((contract) => {
+  const notifications = contracts.flatMap((contract) => {
     const notifications = contract.history.flatMap((entry) => {
       const transition = entry.changes.find((change) => /^Cambió estado de .+ a (observado|firmado|anulado)$/i.test(change));
       const status = transition?.match(/ a (observado|firmado|anulado)$/i)?.[1]?.toLowerCase() as AdvisorReviewNotification["status"] | undefined;
@@ -120,6 +120,14 @@ export function listAdvisorReviewNotifications(contracts: Contract[]): AdvisorRe
     }
     return notifications;
   }).sort((a, b) => b.at.localeCompare(a.at));
+
+  // La bandeja resume el último cambio de cada contrato, sin repetir su historial.
+  const seenContracts = new Set<string>();
+  return notifications.filter((notification) => {
+    if (seenContracts.has(notification.contractId)) return false;
+    seenContracts.add(notification.contractId);
+    return true;
+  });
 }
 
 export const listReadAdvisorReviewNotifications = (username: string) =>
