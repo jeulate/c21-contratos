@@ -93,37 +93,80 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
     if (!editor) return;
 
     const targetTag = command === "insertOrderedList" ? "OL" : "UL";
-    const currentList = editor.children.length === 1 && ["OL", "UL"].includes(editor.firstElementChild?.tagName ?? "")
-      ? editor.firstElementChild as HTMLOListElement | HTMLUListElement
-      : null;
-    const lines = serializeObservation(editor)
-      .split("\n")
-      .map((line) => line.replace(/^(?:\d+\.\s+|•\s+)/, "").trim())
-      .filter(Boolean);
-    const contentLines = lines.length ? lines : [""];
-    const isTogglingOff = currentList?.tagName === targetTag;
-    const list = isTogglingOff ? null : document.createElement(targetTag.toLowerCase());
+    const range = savedSelectionRef.current;
+    if (!range || !editor.contains(range.commonAncestorContainer)) return;
 
-    if (list) {
-      list.className = targetTag === "OL"
-        ? "list-inside list-decimal pl-5"
-        : "list-inside list-disc pl-5";
-      contentLines.forEach((line) => {
-        const item = document.createElement("li");
-        item.textContent = line;
-        list.appendChild(item);
-      });
-      editor.replaceChildren(list);
-      placeCaretAtEnd(editor, list.lastElementChild as HTMLElement);
-    } else {
-      const paragraphs = contentLines.map((line) => {
-        const paragraph = document.createElement("div");
-        paragraph.textContent = line;
-        return paragraph;
-      });
-      editor.replaceChildren(...paragraphs);
-      placeCaretAtEnd(editor, paragraphs[paragraphs.length - 1]);
+    const directChild = (node: Node | null): HTMLElement | null => {
+      let current = node instanceof HTMLElement ? node : node?.parentElement ?? null;
+      while (current && current.parentElement !== editor) current = current.parentElement;
+      return current?.parentElement === editor ? current : null;
+    };
+
+    const blocks = Array.from(editor.children) as HTMLElement[];
+    const selectedCandidates = range.collapsed
+      ? [directChild(range.startContainer)]
+      : blocks.filter((block) => {
+          try { return range.intersectsNode(block); } catch { return false; }
+        });
+    let selectedBlocks = selectedCandidates.filter((block): block is HTMLElement => Boolean(block));
+    if (!selectedBlocks.length && blocks.length) selectedBlocks = [blocks[Math.min(range.startOffset, blocks.length - 1)]];
+    if (!selectedBlocks.length) {
+      const paragraph = document.createElement("div");
+      paragraph.appendChild(document.createElement("br"));
+      editor.appendChild(paragraph);
+      selectedBlocks = [paragraph];
     }
+
+    const selected = new Set(selectedBlocks);
+    const toggleOff = selectedBlocks.every((block) => block.tagName === targetTag);
+    const replacementNodes: Node[] = [];
+    let lastCaretTarget: HTMLElement | null = null;
+    let index = 0;
+
+    while (index < blocks.length) {
+      const block = blocks[index];
+      if (!selected.has(block)) {
+        replacementNodes.push(block);
+        index += 1;
+        continue;
+      }
+
+      if (block.tagName === "OL" || block.tagName === "UL") {
+        const list = toggleOff ? null : document.createElement(targetTag.toLowerCase());
+        if (list) list.className = targetTag === "OL" ? "list-inside list-decimal pl-5" : "list-inside list-disc pl-5";
+        const items = Array.from(block.children).filter((child): child is HTMLLIElement => child.tagName === "LI");
+        if (toggleOff) {
+          items.forEach((item) => {
+            const paragraph = document.createElement("div");
+            while (item.firstChild) paragraph.appendChild(item.firstChild);
+            replacementNodes.push(paragraph);
+            lastCaretTarget = paragraph;
+          });
+        } else if (list) {
+          items.forEach((item) => list.appendChild(item));
+          replacementNodes.push(list);
+          lastCaretTarget = list.lastElementChild as HTMLElement | null;
+        }
+        index += 1;
+        continue;
+      }
+
+      const list = document.createElement(targetTag.toLowerCase());
+      list.className = targetTag === "OL" ? "list-inside list-decimal pl-5" : "list-inside list-disc pl-5";
+      while (index < blocks.length) {
+        const nextBlock = blocks[index];
+        if (!nextBlock || !selected.has(nextBlock) || ["OL", "UL"].includes(nextBlock.tagName)) break;
+        const item = document.createElement("li");
+        while (nextBlock.firstChild) item.appendChild(nextBlock.firstChild);
+        list.appendChild(item);
+        lastCaretTarget = item;
+        index += 1;
+      }
+      replacementNodes.push(list);
+    }
+
+    editor.replaceChildren(...replacementNodes);
+    if (lastCaretTarget) placeCaretAtEnd(editor, lastCaretTarget);
 
     syncObservation();
   }
