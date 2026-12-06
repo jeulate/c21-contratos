@@ -77,98 +77,19 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
     }
   }
 
-  function placeCaretAtEnd(editor: HTMLDivElement, target: HTMLElement) {
-    editor.focus();
-    const range = document.createRange();
-    range.selectNodeContents(target);
-    range.collapse(false);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    savedSelectionRef.current = range.cloneRange();
-  }
-
   function applyListFormatting(command: "insertOrderedList" | "insertUnorderedList") {
     const editor = editorRef.current;
     if (!editor) return;
 
-    const targetTag = command === "insertOrderedList" ? "OL" : "UL";
-    const range = savedSelectionRef.current;
-    if (!range || !editor.contains(range.commonAncestorContainer)) return;
-
-    const directChild = (node: Node | null): HTMLElement | null => {
-      let current = node instanceof HTMLElement ? node : node?.parentElement ?? null;
-      while (current && current.parentElement !== editor) current = current.parentElement;
-      return current?.parentElement === editor ? current : null;
-    };
-
-    const blocks = Array.from(editor.children) as HTMLElement[];
-    const selectedCandidates = range.collapsed
-      ? [directChild(range.startContainer)]
-      : blocks.filter((block) => {
-          try { return range.intersectsNode(block); } catch { return false; }
-        });
-    let selectedBlocks = selectedCandidates.filter((block): block is HTMLElement => Boolean(block));
-    if (!selectedBlocks.length && blocks.length) selectedBlocks = [blocks[Math.min(range.startOffset, blocks.length - 1)]];
-    if (!selectedBlocks.length) {
-      const paragraph = document.createElement("div");
-      paragraph.appendChild(document.createElement("br"));
-      editor.appendChild(paragraph);
-      selectedBlocks = [paragraph];
-    }
-
-    const selected = new Set(selectedBlocks);
-    const toggleOff = selectedBlocks.every((block) => block.tagName === targetTag);
-    const replacementNodes: Node[] = [];
-    let lastCaretTarget: HTMLElement | null = null;
-    let index = 0;
-
-    while (index < blocks.length) {
-      const block = blocks[index];
-      if (!selected.has(block)) {
-        replacementNodes.push(block);
-        index += 1;
-        continue;
-      }
-
-      if (block.tagName === "OL" || block.tagName === "UL") {
-        const list = toggleOff ? null : document.createElement(targetTag.toLowerCase());
-        if (list) list.className = targetTag === "OL" ? "list-inside list-decimal pl-5" : "list-inside list-disc pl-5";
-        const items = Array.from(block.children).filter((child): child is HTMLLIElement => child.tagName === "LI");
-        if (toggleOff) {
-          items.forEach((item) => {
-            const paragraph = document.createElement("div");
-            while (item.firstChild) paragraph.appendChild(item.firstChild);
-            replacementNodes.push(paragraph);
-            lastCaretTarget = paragraph;
-          });
-        } else if (list) {
-          items.forEach((item) => list.appendChild(item));
-          replacementNodes.push(list);
-          lastCaretTarget = list.lastElementChild as HTMLElement | null;
-        }
-        index += 1;
-        continue;
-      }
-
-      const list = document.createElement(targetTag.toLowerCase());
-      list.className = targetTag === "OL" ? "list-inside list-decimal pl-5" : "list-inside list-disc pl-5";
-      while (index < blocks.length) {
-        const nextBlock = blocks[index];
-        if (!nextBlock || !selected.has(nextBlock) || ["OL", "UL"].includes(nextBlock.tagName)) break;
-        const item = document.createElement("li");
-        while (nextBlock.firstChild) item.appendChild(nextBlock.firstChild);
-        list.appendChild(item);
-        lastCaretTarget = item;
-        index += 1;
-      }
-      replacementNodes.push(list);
-    }
-
-    editor.replaceChildren(...replacementNodes);
-    if (lastCaretTarget) placeCaretAtEnd(editor, lastCaretTarget);
-
+    restoreSelection();
+    document.execCommand(command, false);
+    editor.querySelectorAll("ol, ul").forEach((list) => {
+      list.className = list.tagName === "OL"
+        ? "list-inside list-decimal pl-5"
+        : "list-inside list-disc pl-5";
+    });
     syncObservation();
+    captureSelection();
   }
 
   function applyFormatting(command: string) {
