@@ -5,6 +5,7 @@ import type { CountryCallingCode } from "@/lib/contract-form-option-defaults";
 import { CorporateSelect } from "./corporate-select";
 
 const FALLBACK_COUNTRIES: CountryCallingCode[] = [{ code: "BO", dial: "+591", name: "Bolivia" }];
+const PHONE_NUMBER_PATTERN = String.raw`[0-9][0-9\s\x28\x29.\x2d]{5,19}`;
 
 function CountryFlag({ code }: { code: string }) {
   const [failed, setFailed] = useState(false);
@@ -100,7 +101,7 @@ export function ContractPhoneInput({
         value={number}
         onChange={(event) => setNumber(event.target.value)}
         placeholder={placeholder}
-        pattern="[0-9][0-9\\s().\\-]{5,19}"
+        pattern={PHONE_NUMBER_PATTERN}
         title="Ingresa de 6 a 20 dígitos; puedes usar espacios, paréntesis o guiones."
         maxLength={20}
         required={required}

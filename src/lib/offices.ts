@@ -192,9 +192,13 @@ export async function ensureOfficeTenancyInitialized() {
     }
 
     for (const username of usernames) {
-      const key = `contract-notifications:signed:read:${username}`;
-      const ids = await redis.global.smembers(key);
-      for (const id of ids) await redis.sadd(key, id);
+      for (const key of [
+        `contract-notifications:signed:read:${username}`,
+        `contract-notifications:review-status:read:${username}`,
+      ]) {
+        const ids = await redis.global.smembers(key);
+        for (const id of ids) await redis.sadd(key, id);
+      }
     }
   });
 
