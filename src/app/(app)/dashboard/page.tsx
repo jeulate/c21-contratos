@@ -225,7 +225,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     if (contract.estado === "firmado" && isInRange(signedAt)) trend[bucketFor(boliviaDate(new Date(signedAt!)))].signed += 1;
   }
 
-  const pendingVerification = ["legal", "admin", "administrativo"].includes(session.role)
+  const pendingLegal = session.role === "legal"
+    ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    : [];
+  const pendingVerification = ["admin", "administrativo"].includes(session.role)
     ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     : [];
   const dateRangeLabel = `${new Date(`${from}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })} – ${new Date(`${to}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })}`;
@@ -234,12 +237,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      {["legal", "admin", "administrativo"].includes(session.role) && <section aria-label="Notificaciones de contratos por verificar" aria-live="polite" className="panel overflow-hidden border-amber-300 dark:border-gold-500/40">
+      {session.role === "legal" && <section aria-label="Notificaciones para Legal" aria-live="polite" className="panel overflow-hidden border-amber-300 dark:border-gold-500/40">
         <div className="border-b border-amber-200 bg-amber-50 px-5 py-4 dark:border-carbon-800 dark:bg-gold-500/10 sm:px-6">
           <h2 className="text-sm font-bold text-amber-950 dark:text-gold-100">Notificaciones · contratos por revisar</h2>
-          <p className="mt-1 text-sm text-amber-900 dark:text-carbon-200">{pendingVerification.length ? `${pendingVerification.length} contrato${pendingVerification.length === 1 ? "" : "s"} esperan verificación o fueron reenviados por el asesor.` : "No hay contratos pendientes de verificación."}</p>
+          <p className="mt-1 text-sm text-amber-900 dark:text-carbon-200">{pendingLegal.length ? `${pendingLegal.length} contrato${pendingLegal.length === 1 ? "" : "s"} esperan revisión o fueron reenviados por el asesor.` : "No hay contratos pendientes de revisión legal."}</p>
         </div>
-        {pendingVerification.length > 0 && <ul className="divide-y divide-stone-100 dark:divide-carbon-800">{pendingVerification.slice(0, 4).map((contract) => <li key={contract.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="min-w-0"><p className="text-sm font-semibold text-ink dark:text-white">Contrato por verificar · {contract.cliente}</p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Código {contract.id} · {contract.asesorNombre} · {new Date(contract.updatedAt).toLocaleString("es-BO", { timeZone })}</p></div><Link href={`/contratos/${contract.id}`} className="btn-ghost shrink-0">Verificar contrato</Link></li>)}</ul>}
+        {pendingLegal.length > 0 && <ul className="divide-y divide-stone-100 dark:divide-carbon-800">{pendingLegal.slice(0, 4).map((contract) => <li key={contract.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="min-w-0"><p className="text-sm font-semibold text-ink dark:text-white">Contrato enviado a revisión · {contract.cliente}</p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Código {contract.id} · {contract.asesorNombre} · {new Date(contract.updatedAt).toLocaleString("es-BO", { timeZone })}</p></div><Link href={`/contratos/${contract.id}`} className="btn-ghost shrink-0">Revisar</Link></li>)}</ul>}
       </section>}
 
       <section className="panel overflow-hidden">
@@ -272,9 +275,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <StatusChart data={byStatus} />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={`grid gap-4 ${["admin", "administrativo"].includes(session.role) ? "xl:grid-cols-3" : "xl:grid-cols-2"}`}>
         <BarRanking title="Tipos de contrato" data={byType.map(([id, value]) => [typeLabel(id), value])} />
         <BarRanking title="Contratos por asesor" data={byAdvisor} />
+        {["admin", "administrativo"].includes(session.role) && <section aria-label="Contratos pendientes de aprobación" className="panel p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 className="text-sm font-semibold text-ink dark:text-white">Requieren aprobación</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los 3 pendientes más recientes</p></div>
+            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold tabular-nums text-amber-900 dark:bg-gold-500/15 dark:text-gold-200">{pendingVerification.length}</span>
+          </div>
+          {pendingVerification.length > 0 ? <ul className="mt-4 divide-y divide-stone-100 dark:divide-carbon-800">
+            {pendingVerification.slice(0, 3).map((contract) => <li key={contract.id} className="flex min-w-0 items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{contract.cliente}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">#{contract.id} · {contract.asesorNombre}</p></div>
+              <Link href={`/contratos/${contract.id}`} className="shrink-0 text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Verificar</Link>
+            </li>)}
+          </ul> : <p className="mt-6 rounded-lg bg-stone-50 px-3 py-6 text-center text-sm text-ink-mute dark:bg-carbon-950/60 dark:text-carbon-400">No hay contratos pendientes de aprobación.</p>}
+          {pendingVerification.length > 3 && <Link href="/contratos" className="mt-4 inline-flex text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los contratos →</Link>}
+        </section>}
       </div>
 
       <section className="panel overflow-hidden">
