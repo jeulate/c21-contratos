@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { requireSession, withSessionTenant } from "@/lib/auth";
-import { listContracts, type Contract } from "@/lib/contracts";
+import { listAdvisorReviewNotifications, listContracts, listReadAdvisorReviewNotifications, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
@@ -169,7 +169,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return withSessionTenant(session, async () => {
   if (session.role === "asesor") {
     const contracts = await listContracts({ asesor: session.username });
-    return <AdvisorDashboard advisorName={session.name} contracts={contracts} />;
+    const [reviewNotifications, readReviewNotificationIds] = await Promise.all([
+      Promise.resolve(listAdvisorReviewNotifications(contracts)),
+      listReadAdvisorReviewNotifications(session.username),
+    ]);
+    return <AdvisorDashboard advisorName={session.name} contracts={contracts} reviewNotifications={reviewNotifications} readReviewNotificationIds={readReviewNotificationIds} />;
   }
   const query = await searchParams;
   const today = boliviaDate(new Date());
@@ -228,6 +232,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const pendingLegal = session.role === "legal"
     ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     : [];
+  const pendingVerification = ["admin", "administrativo"].includes(session.role)
+    ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    : [];
   const dateRangeLabel = `${new Date(`${from}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })} – ${new Date(`${to}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })}`;
   const selectedTab = hasCustomRange ? "custom" : period;
   const periodHref = (value: "week" | "month" | "year") => `/dashboard?period=${value}`;
@@ -272,9 +279,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <StatusChart data={byStatus} />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={`grid gap-4 ${["admin", "administrativo"].includes(session.role) ? "xl:grid-cols-3" : "xl:grid-cols-2"}`}>
         <BarRanking title="Tipos de contrato" data={byType.map(([id, value]) => [typeLabel(id), value])} />
         <BarRanking title="Contratos por asesor" data={byAdvisor} />
+        {["admin", "administrativo"].includes(session.role) && <section aria-label="Contratos pendientes de aprobación" className="panel p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 className="text-sm font-semibold text-ink dark:text-white">Requieren aprobación</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los 3 pendientes más recientes</p></div>
+            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold tabular-nums text-amber-900 dark:bg-gold-500/15 dark:text-gold-200">{pendingVerification.length}</span>
+          </div>
+          {pendingVerification.length > 0 ? <ul className="mt-4 divide-y divide-stone-100 dark:divide-carbon-800">
+            {pendingVerification.slice(0, 3).map((contract) => <li key={contract.id} className="flex min-w-0 items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{contract.cliente}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">#{contract.id} · {contract.asesorNombre}</p></div>
+              <Link href={`/contratos/${contract.id}`} className="shrink-0 text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Verificar</Link>
+            </li>)}
+          </ul> : <p className="mt-6 rounded-lg bg-stone-50 px-3 py-6 text-center text-sm text-ink-mute dark:bg-carbon-950/60 dark:text-carbon-400">No hay contratos pendientes de aprobación.</p>}
+          {pendingVerification.length > 3 && <Link href="/contratos" className="mt-4 inline-flex text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los contratos →</Link>}
+        </section>}
       </div>
 
       <section className="panel overflow-hidden">

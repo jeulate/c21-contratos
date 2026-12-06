@@ -12,6 +12,15 @@ import { getContractFormOptions } from "@/lib/contract-form-options";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { formatBoliviaDateTime } from "@/lib/format-date-time";
 
+function formatObservationMessage(message: string) {
+  return message
+    .replace(/[ \t]*•[ \t]*/g, "\n• ")
+    .replace(/[ \t]+(?=\d+\.\s)/g, "\n")
+    .replace(/\n{2,}(?=•\s)/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export default async function ContratoPage({ params }: { params: Promise<{ id: string }> }) {
   const s = await requireSession();
   return withSessionTenant(s, async () => {
@@ -38,7 +47,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
                 <h2 className="text-sm font-bold text-ink dark:text-white">{observation.resolvedAt ? "Observación atendida" : "Observación de Legal · requiere tu atención"}</h2>
                 {observation.resolvedAt && <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-ink-soft dark:bg-carbon-800 dark:text-carbon-200">Atendida</span>}
               </div>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-ink-soft dark:text-carbon-200">{observation.message}</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-ink-soft dark:text-carbon-200">{formatObservationMessage(observation.message)}</p>
               <p className="mt-2 text-xs text-ink-mute dark:text-carbon-400">{observation.by} · {formatBoliviaDateTime(observation.at)}</p>
             </div>
           </div>
@@ -101,7 +110,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
         <h2 className="mb-4 text-sm font-semibold text-ink dark:text-white">Historial de cambios</h2>
         <ul className="space-y-3 text-sm text-ink-soft dark:text-carbon-300">
           {[...c.history].reverse().map((h, i) => (
-            <li key={i}>
+            <li key={i} className="whitespace-pre-wrap">
               <span className="tabular-nums text-ink-mute">{formatBoliviaDateTime(h.at)}</span> · {h.by}: {h.changes.join(", ")}
             </li>
           ))}
