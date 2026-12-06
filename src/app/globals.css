@@ -275,3 +275,9 @@ html.dark .flatpickr-current-month .flatpickr-monthDropdown-month option {
 }
 html.dark .flatpickr-months .flatpickr-prev-month,
 html.dark .flatpickr-months .flatpickr-next-month { color: #beaf87; fill: #beaf87; }
+
+.rich-observation-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #858585;
+  pointer-events: none;
+}

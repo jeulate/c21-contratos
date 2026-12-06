@@ -101,7 +101,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
         <h2 className="mb-4 text-sm font-semibold text-ink dark:text-white">Historial de cambios</h2>
         <ul className="space-y-3 text-sm text-ink-soft dark:text-carbon-300">
           {[...c.history].reverse().map((h, i) => (
-            <li key={i}>
+            <li key={i} className="whitespace-pre-wrap">
               <span className="tabular-nums text-ink-mute">{formatBoliviaDateTime(h.at)}</span> · {h.by}: {h.changes.join(", ")}
             </li>
           ))}
