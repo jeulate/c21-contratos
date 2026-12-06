@@ -77,7 +77,59 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
     }
   }
 
+  function placeCaretAtEnd(editor: HTMLDivElement, target: HTMLElement) {
+    editor.focus();
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    savedSelectionRef.current = range.cloneRange();
+  }
+
+  function applyListFormatting(command: "insertOrderedList" | "insertUnorderedList") {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const targetTag = command === "insertOrderedList" ? "OL" : "UL";
+    const currentList = editor.children.length === 1 && ["OL", "UL"].includes(editor.firstElementChild?.tagName ?? "")
+      ? editor.firstElementChild as HTMLOListElement | HTMLUListElement
+      : null;
+    const lines = serializeObservation(editor)
+      .split("\n")
+      .map((line) => line.replace(/^(?:\d+\.\s+|•\s+)/, "").trim())
+      .filter(Boolean);
+    const contentLines = lines.length ? lines : [""];
+    const isTogglingOff = currentList?.tagName === targetTag;
+    const list = isTogglingOff ? null : document.createElement(targetTag.toLowerCase());
+
+    if (list) {
+      contentLines.forEach((line) => {
+        const item = document.createElement("li");
+        item.textContent = line;
+        list.appendChild(item);
+      });
+      editor.replaceChildren(list);
+      placeCaretAtEnd(editor, list.lastElementChild as HTMLElement);
+    } else {
+      const paragraphs = contentLines.map((line) => {
+        const paragraph = document.createElement("div");
+        paragraph.textContent = line;
+        return paragraph;
+      });
+      editor.replaceChildren(...paragraphs);
+      placeCaretAtEnd(editor, paragraphs[paragraphs.length - 1]);
+    }
+
+    syncObservation();
+  }
+
   function applyFormatting(command: string) {
+    if (command === "insertOrderedList" || command === "insertUnorderedList") {
+      applyListFormatting(command);
+      return;
+    }
     restoreSelection();
     document.execCommand(command, false);
     syncObservation();
