@@ -105,6 +105,9 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
     const list = isTogglingOff ? null : document.createElement(targetTag.toLowerCase());
 
     if (list) {
+      list.className = targetTag === "OL"
+        ? "list-inside list-decimal pl-5"
+        : "list-inside list-disc pl-5";
       contentLines.forEach((line) => {
         const item = document.createElement("li");
         item.textContent = line;
