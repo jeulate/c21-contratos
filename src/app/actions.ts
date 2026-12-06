@@ -11,7 +11,7 @@ import { AdvisorProfile, checkPassword, createUser, getUser, patchUser, recordUs
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
-import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
+import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markAdvisorReviewNotificationAsRead, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
 import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, getActiveTemplate, getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
 import { deleteCurrencyDefinition, getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
 import { getContractFormOptions, setContractFormOptions } from "@/lib/contract-form-options";
@@ -682,6 +682,13 @@ export async function markSignedContractNotificationReadAction(id: string) {
   return withSessionTenant(session, async () => {
   await markSignedContractNotificationAsRead(id, session.username);
   revalidatePath("/contratos");
+  });
+}
+export async function markAdvisorReviewNotificationReadAction(id: string) {
+  const session = await requireSession(["asesor"]);
+  return withSessionTenant(session, async () => {
+  await markAdvisorReviewNotificationAsRead(id, session.username);
+  revalidatePath("/dashboard");
   });
 }
 export async function uploadContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {

@@ -57,11 +57,23 @@ export type ContractObservation = {
   kind?: "signed-evidence";
 };
 
+export type AdvisorReviewNotification = {
+  id: string;
+  contractId: string;
+  client: string;
+  contractType: string;
+  status: "observado" | "firmado" | "anulado";
+  at: string;
+  by: string;
+  message: string;
+};
+
 const ck = (id: string) => `contract:${id}`;
 
 export const getContract = (id: string) => redis.get<Contract>(ck(id));
 
 const signedNotificationReadKey = (username: string) => `contract-notifications:signed:read:${username}`;
+const reviewNotificationReadKey = (username: string) => `contract-notifications:review-status:read:${username}`;
 
 export const listReadSignedContractNotifications = (username: string) =>
   redis.smembers(signedNotificationReadKey(username));
@@ -72,6 +84,55 @@ export async function markSignedContractNotificationAsRead(id: string, username:
     throw new Error("No se pudo confirmar la lectura de esta notificación.");
   }
   await redis.sadd(signedNotificationReadKey(username), id);
+}
+
+export function listAdvisorReviewNotifications(contracts: Contract[]): AdvisorReviewNotification[] {
+  return contracts.flatMap((contract) => {
+    const notifications = contract.history.flatMap((entry) => {
+      const transition = entry.changes.find((change) => /^Cambió estado de .+ a (observado|firmado|anulado)$/i.test(change));
+      const status = transition?.match(/ a (observado|firmado|anulado)$/i)?.[1]?.toLowerCase() as AdvisorReviewNotification["status"] | undefined;
+      if (!status) return [];
+      return [{
+        id: `${contract.id}:${entry.at}:${status}`,
+        contractId: contract.id,
+        client: contract.cliente,
+        contractType: contract.tipo,
+        status,
+        at: entry.at,
+        by: entry.by,
+        message: entry.changes.find((change) => change.startsWith("Motivo:"))?.replace(/^Motivo:\s*/, "") ?? "",
+      }];
+    });
+
+    // Compatibilidad con contratos antiguos cuyo historial no conserva la transición de estado.
+    if (!notifications.length && ["observado", "firmado", "anulado"].includes(contract.estado)) {
+      const status = contract.estado as AdvisorReviewNotification["status"];
+      notifications.push({
+        id: `${contract.id}:${contract.updatedAt}:${status}`,
+        contractId: contract.id,
+        client: contract.cliente,
+        contractType: contract.tipo,
+        status,
+        at: contract.updatedAt,
+        by: contract.updatedBy,
+        message: contract.observacion ?? "",
+      });
+    }
+    return notifications;
+  }).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export const listReadAdvisorReviewNotifications = (username: string) =>
+  redis.smembers(reviewNotificationReadKey(username));
+
+export async function markAdvisorReviewNotificationAsRead(id: string, username: string) {
+  const [contractId] = id.split(":");
+  const contract = await getContract(contractId);
+  const isValidNotification = contract?.asesor === username &&
+    listAdvisorReviewNotifications([contract]).some((notification) => notification.id === id);
+  if (!contract || !isValidNotification) throw new Error("No se pudo confirmar la lectura de esta notificación.");
+  const notificationIds = listAdvisorReviewNotifications([contract]).map((notification) => notification.id);
+  for (const notificationId of notificationIds) await redis.sadd(reviewNotificationReadKey(username), notificationId);
 }
 
 export async function listContracts(opts?: { asesor?: string }): Promise<Contract[]> {

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { requireSession, withSessionTenant } from "@/lib/auth";
-import { listContracts, type Contract } from "@/lib/contracts";
+import { listAdvisorReviewNotifications, listContracts, listReadAdvisorReviewNotifications, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
@@ -169,7 +169,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return withSessionTenant(session, async () => {
   if (session.role === "asesor") {
     const contracts = await listContracts({ asesor: session.username });
-    return <AdvisorDashboard advisorName={session.name} contracts={contracts} />;
+    const [reviewNotifications, readReviewNotificationIds] = await Promise.all([
+      Promise.resolve(listAdvisorReviewNotifications(contracts)),
+      listReadAdvisorReviewNotifications(session.username),
+    ]);
+    return <AdvisorDashboard advisorName={session.name} contracts={contracts} reviewNotifications={reviewNotifications} readReviewNotificationIds={readReviewNotificationIds} />;
   }
   const query = await searchParams;
   const today = boliviaDate(new Date());
