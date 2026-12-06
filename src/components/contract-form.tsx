@@ -17,7 +17,7 @@ import { CorporateSelect } from "./corporate-select";
 import { ContractPhoneInput } from "./contract-phone-input";
 
 const textOnlyPattern = String.raw`[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]*`;
-const phonePattern = String.raw`\+?[0-9][0-9\s().-]{5,19}`;
+const phonePattern = String.raw`\+?[0-9][0-9\s\x28\x29.\x2d]{5,19}`;
 const identityNumberPattern = String.raw`[0-9]{4,12}(?:-(?=[A-Za-z0-9]{2,3}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{2,3})?`;
 const PROPERTY_ADDRESS_CONTRACT_TYPES = new Set(["exclusiva-venta", "exclusiva-alquiler", "exclusiva-anticretico"]);
 type FieldValidation = { status: "error" | "success"; message?: string };

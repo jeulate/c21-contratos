@@ -47,6 +47,7 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
   const [nextState, setNextState] = useState<string>(options[0]?.id ?? "");
   const editorRef = useRef<HTMLDivElement>(null);
   const commentRef = useRef<HTMLInputElement>(null);
+  const savedSelectionRef = useRef<Range | null>(null);
   const [editorError, setEditorError] = useState(false);
   if (!options.length) return <section className="panel p-5"><h2 className="text-sm font-semibold">Estado final</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">El estado {currentState} no tiene transiciones disponibles.</p></section>;
 
@@ -56,10 +57,31 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
     setEditorError(value.trim().length > 0 && value.trim().length < 3);
   }
 
+  function captureSelection() {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (editor && selection?.rangeCount && editor.contains(selection.anchorNode) && editor.contains(selection.focusNode)) {
+      savedSelectionRef.current = selection.getRangeAt(0).cloneRange();
+    }
+  }
+
+  function restoreSelection() {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    const savedSelection = savedSelectionRef.current;
+    const selection = window.getSelection();
+    if (savedSelection && selection && editor.contains(savedSelection.commonAncestorContainer)) {
+      selection.removeAllRanges();
+      selection.addRange(savedSelection);
+    }
+  }
+
   function applyFormatting(command: string) {
-    editorRef.current?.focus();
+    restoreSelection();
     document.execCommand(command, false);
     syncObservation();
+    captureSelection();
   }
 
   function submitReview(event: FormEvent<HTMLFormElement>) {
@@ -101,11 +123,11 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
           <input ref={commentRef} id="comentario" name="comentario" type="hidden" />
           <div className="overflow-hidden rounded-xl border border-stone-300 bg-white focus-within:border-gold-600 focus-within:ring-2 focus-within:ring-gold-600/20 dark:border-carbon-700 dark:bg-carbon-950">
             <div role="toolbar" aria-label="Formato de la observación" className="flex flex-wrap items-center gap-1 border-b border-stone-200 bg-stone-50 p-2 dark:border-carbon-800 dark:bg-carbon-900">
-              {toolbarActions.map((item) => <button key={item.command} type="button" aria-label={item.label} title={item.label} className="inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm text-ink-soft transition hover:bg-stone-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600 dark:text-carbon-200 dark:hover:bg-carbon-800 dark:hover:text-white" onMouseDown={(event) => event.preventDefault()} onClick={() => applyFormatting(item.command)}>{item.content}</button>)}
+              {toolbarActions.map((item) => <button key={item.command} type="button" aria-label={item.label} title={item.label} className="inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm text-ink-soft transition hover:bg-stone-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600 dark:text-carbon-200 dark:hover:bg-carbon-800 dark:hover:text-white" onMouseDown={(event) => { captureSelection(); event.preventDefault(); }} onClick={() => applyFormatting(item.command)}>{item.content}</button>)}
               <span className="mx-1 h-5 border-l border-stone-300 dark:border-carbon-700" aria-hidden="true" />
               <span className="px-1 text-xs text-ink-mute dark:text-carbon-400">Usa listas para separar cada punto</span>
             </div>
-            <div ref={editorRef} id="comentario-editor" role="textbox" aria-label="Observación para el asesor" aria-multiline="true" aria-invalid={editorError} aria-describedby={editorError ? "comentario-error" : "comentario-ayuda"} contentEditable suppressContentEditableWarning onInput={syncObservation} onKeyDown={handleEditorKeyDown} data-placeholder="Describe qué debe corregir el asesor. Puedes numerar los puntos o usar viñetas." className="rich-observation-editor min-h-36 px-3 py-3 text-sm text-ink outline-none dark:text-white" />
+            <div ref={editorRef} id="comentario-editor" role="textbox" aria-label="Observación para el asesor" aria-multiline="true" aria-invalid={editorError} aria-describedby={editorError ? "comentario-error" : "comentario-ayuda"} contentEditable suppressContentEditableWarning onInput={() => { syncObservation(); captureSelection(); }} onKeyDown={handleEditorKeyDown} data-placeholder="Describe qué debe corregir el asesor. Puedes numerar los puntos o usar viñetas." className="rich-observation-editor min-h-36 px-3 py-3 text-sm text-ink outline-none dark:text-white" />
           </div>
           {editorError ? <p id="comentario-error" role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">La observación debe tener al menos 3 caracteres.</p> : <p id="comentario-ayuda" className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Selecciona texto para aplicarle formato. Puedes usar Ctrl+B y Ctrl+I.</p>}
         </div> : <div>

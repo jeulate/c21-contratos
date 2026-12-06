@@ -36,28 +36,35 @@ function getReviewFieldLabel(field: string, type?: (typeof CONTRACT_TYPES)[numbe
   return reviewFieldLabels[field] ?? field;
 }
 
-function getReviewCorrection(contract: Contract) {
-  if (contract.estado !== "revision") return null;
+function getReviewCorrections(contract: Contract) {
+  if (contract.estado !== "revision") return [];
 
   const history = contract.history ?? [];
-  const resubmissionIndex = history.findLastIndex((entry) =>
-    entry.changes.includes("Cambió estado de observado a revision"),
+  const resubmissionIndexes = history.flatMap((entry, index) =>
+    entry.changes.includes("Cambió estado de observado a revision") ? [index] : [],
   );
-  if (resubmissionIndex < 0) return null;
+  let previousResubmissionIndex = -1;
 
-  const observedIndex = history.findLastIndex((entry, index) =>
-    index < resubmissionIndex && entry.changes.includes("Cambió estado de revision a observado"),
-  );
-  const previousTransitionIndex = observedIndex >= 0 ? observedIndex : history.findLastIndex((entry, index) =>
-    index < resubmissionIndex && entry.changes.some((change) => change.startsWith("Cambió estado de ")),
-  );
-  const fields = [...new Set(history
-    .slice(previousTransitionIndex + 1, resubmissionIndex)
-    .flatMap((entry) => entry.changes
-      .filter((change) => change.startsWith("Editó "))
-      .map((change) => change.slice("Editó ".length))))];
+  return resubmissionIndexes.map((resubmissionIndex) => {
+    const observedIndex = history.findLastIndex((entry, index) =>
+      index > previousResubmissionIndex
+      && index < resubmissionIndex
+      && entry.changes.includes("Cambió estado de revision a observado"),
+    );
+    const previousTransitionIndex = observedIndex >= 0 ? observedIndex : history.findLastIndex((entry, index) =>
+      index > previousResubmissionIndex
+      && index < resubmissionIndex
+      && entry.changes.some((change) => change.startsWith("Cambió estado de ")),
+    );
+    const fields = [...new Set(history
+      .slice(previousTransitionIndex + 1, resubmissionIndex)
+      .flatMap((entry) => entry.changes
+        .filter((change) => change.startsWith("Editó "))
+        .map((change) => change.slice("Editó ".length))))];
 
-  return { at: history[resubmissionIndex].at, fields };
+    previousResubmissionIndex = resubmissionIndex;
+    return { at: history[resubmissionIndex].at, fields };
+  });
 }
 
 function Detail({ label, value, updated = false }: { label: string; value: string; updated?: boolean }) {
@@ -82,14 +89,14 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
   const expirationLabel = expirationDate
     ? new Date(`${expirationDate}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" })
     : "Sin vigencia registrada";
-  const reviewCorrection = getReviewCorrection(contract);
-  const updatedFields = new Set(reviewCorrection?.fields ?? []);
-  const updatedExtraFields = new Set((reviewCorrection?.fields ?? []).filter((field) => field.startsWith("extras.")).map((field) => field.slice("extras.".length)));
-  const updatedLabels = [...new Set((reviewCorrection?.fields ?? []).map((field) => getReviewFieldLabel(field, type)))];
+  const reviewCorrections = getReviewCorrections(contract);
+  const updatedFields = new Set(reviewCorrections.flatMap((correction) => correction.fields));
+  const updatedExtraFields = new Set([...updatedFields].filter((field) => field.startsWith("extras.")).map((field) => field.slice("extras.".length)));
+  const updatedLabels = [...new Set([...updatedFields].map((field) => getReviewFieldLabel(field, type)))];
   const isAmountUpdated = updatedFields.has("monto") || updatedFields.has("moneda") || updatedFields.has("monedaNombre") || updatedFields.has("monedaSimbolo");
   const isValidityUpdated = updatedFields.has("fecha") || updatedFields.has("vigenciaCantidad") || updatedFields.has("vigenciaUnidad") || updatedFields.has("vigenciaEnPalabras");
   const validityLabel = contract.vigenciaCantidad && contract.vigenciaUnidad ? `${contract.vigenciaCantidad} ${validityUnitLabel(contract.vigenciaCantidad, contract.vigenciaUnidad)} · ${contract.vigenciaEnPalabras || ""}` : "Sin vigencia registrada";
-  const isNotesEmphasized = updatedFields.has("notas") || (emphasizeInternalData && !reviewCorrection);
+  const isNotesEmphasized = updatedFields.has("notas") || (emphasizeInternalData && !reviewCorrections.length);
 
   return (
     <section className="panel space-y-5 p-5 sm:p-6">
@@ -98,10 +105,16 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
         <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{subtitle ?? `Datos registrados por el asesor · ${typeLabel(contract.tipo)}`}</p>
       </div>
 
-      {reviewCorrection && <div role="status" aria-live="polite" className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 shadow-sm dark:border-gold-400/70 dark:bg-gold-500/10">
-        <p className="text-sm font-semibold text-amber-950 dark:text-gold-100">Corrección recibida · reenviado a revisión</p>
-        <p className="mt-1 text-sm text-amber-900 dark:text-carbon-200">El asesor atendió la observación y reenvió el contrato el {formatBoliviaDateTime(reviewCorrection.at)}. Se resaltan los campos identificados como modificados.</p>
-        {updatedLabels.length > 0 && <p className="mt-1 text-xs font-medium text-amber-900 dark:text-gold-200">Campos actualizados: {updatedLabels.join(", ")}</p>}
+      {reviewCorrections.length > 0 && <div role="status" aria-live="polite" className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 shadow-sm dark:border-gold-400/70 dark:bg-gold-500/10">
+        <p className="text-sm font-semibold text-amber-950 dark:text-gold-100">Correcciones recibidas · {reviewCorrections.length} reenvío{reviewCorrections.length === 1 ? "" : "s"} del asesor</p>
+        <p className="mt-1 text-sm text-amber-900 dark:text-carbon-200">Se muestran los campos modificados en cada ciclo de observación. Legal, Administración y el administrador pueden verificar las correcciones antes de revisar el contrato.</p>
+        <ol className="mt-2 list-inside list-decimal space-y-1 text-xs text-amber-950 dark:text-gold-100">
+          {reviewCorrections.map((correction, index) => {
+            const labels = [...new Set(correction.fields.map((field) => getReviewFieldLabel(field, type)))];
+            return <li key={`${correction.at}-${index}`}><span className="font-semibold">{formatBoliviaDateTime(correction.at)}</span>{labels.length > 0 ? ` · ${labels.join(", ")}` : " · El historial no identifica campos editados"}</li>;
+          })}
+        </ol>
+        {updatedLabels.length > 0 && <p className="mt-2 text-xs font-medium text-amber-900 dark:text-gold-200">Campos corregidos en el proceso: {updatedLabels.join(", ")}</p>}
       </div>}
 
       <div>
