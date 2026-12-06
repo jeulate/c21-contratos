@@ -616,6 +616,10 @@ export async function changeContractStateAction(id: string, _: FormState, fd: Fo
   const session = await requireSession();
   if (!canReviewContracts(session)) return { error: "No tienes permiso para revisar contratos." };
   return withSessionTenant(session, async () => {
+  const currentContract = await getContract(id);
+  if (currentContract?.estado === "observado") {
+    return { error: "El contrato está esperando la respuesta del asesor. La revisión se habilitará cuando reenvíe las correcciones." };
+  }
   const parsed = z.object({
     estado: z.enum(STATES.map((state) => state.id) as [string, ...string[]]),
     comentario: z.string().trim().min(3, "Registra el motivo del cambio"),

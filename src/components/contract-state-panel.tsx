@@ -13,10 +13,11 @@ function serializeObservation(editor: HTMLElement): string {
     if (node.tagName === "BR") return "\n";
     if (node.tagName === "OL" || node.tagName === "UL") {
       const items = Array.from(node.children).filter((child) => child.tagName === "LI");
-      return items.map((item, index) => {
+      const entries = items.map((item, index) => {
         const marker = node.tagName === "OL" ? `${index + 1}. ` : "• ";
         return `${marker}${Array.from(item.childNodes).map(serialize).join("").trim()}`;
       }).join("\n");
+      return `\n${entries}\n`;
     }
     const content = Array.from(node.childNodes).map(serialize).join("");
     return ["DIV", "P"].includes(node.tagName) ? `${content}\n` : content;
@@ -49,6 +50,10 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
   const commentRef = useRef<HTMLInputElement>(null);
   const savedSelectionRef = useRef<Range | null>(null);
   const [editorError, setEditorError] = useState(false);
+  if (currentState === "observado") return <section className="panel p-5 sm:p-6">
+    <h2 className="text-sm font-semibold text-ink dark:text-white">Esperando la respuesta del asesor</h2>
+    <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">La observación ya fue enviada. La revisión se habilitará cuando el asesor corrija y reenvíe el contrato.</p>
+  </section>;
   if (!options.length) return <section className="panel p-5"><h2 className="text-sm font-semibold">Estado final</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">El estado {currentState} no tiene transiciones disponibles.</p></section>;
 
   function syncObservation() {
