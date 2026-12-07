@@ -4,6 +4,8 @@ import { typeLabel } from "@/lib/contract-types";
 import type { AdvisorReviewNotification, Contract } from "@/lib/contracts";
 import { formatBoliviaDateTime } from "@/lib/format-date-time";
 import { AdvisorReviewNotifications } from "@/components/advisor-review-notifications";
+import { AdvisorClosureReviewNotifications } from "@/components/advisor-closure-review-notifications";
+import type { Closure } from "@/lib/closures";
 
 const timeZone = "America/La_Paz";
 
@@ -58,7 +60,7 @@ function SummaryCard({ title, value, hint, icon }: { title: string; value: numbe
   );
 }
 
-export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[] }) {
+export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, showClosureReviews }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; showClosureReviews: boolean }) {
   const today = boliviaDate(new Date());
   const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
   const upcoming = contracts
@@ -98,6 +100,7 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
       </div>
 
       <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
+      {showClosureReviews && <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />}
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
         <section className="panel min-w-0 overflow-hidden">

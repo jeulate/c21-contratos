@@ -1,5 +1,6 @@
 import PizZip from "pizzip";
 import type { Closure } from "@/lib/closures";
+import { closureReferenceCode } from "@/lib/closure-presentation";
 
 type Cell = string | number | null;
 const esc = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -23,19 +24,19 @@ function cellXml(reference: string, value: Cell, style: number) {
 
 export function buildClosureXlsx(closures: Closure[], offices: Record<string, string>) {
   const headers = [
-    "FECHA CIERRE", "ID INMUEBLE", "ASESOR CAPTADOR", "OFICINA CAPTADOR", "TEL. CAPTADOR",
+    "CÓDIGO CIERRE", "FECHA CIERRE", "ID INMUEBLE", "ASESOR CAPTADOR", "OFICINA CAPTADOR", "TEL. CAPTADOR",
     "ASESOR COLOCADOR", "OFICINA COLOCADOR", "TEL. COLOCADOR", "DIRECCIÓN DEL INMUEBLE", "TIPO DE INMUEBLE",
     "TIPO DE TRANSACCIÓN", "MONTO TRANSACCIÓN", "% BASE COMISIÓN", "BASE COMISIÓN", "% OFICINA NACIONAL",
     "PAGO OFICINA NACIONAL", "% OFICINA LOCAL / TEAM", "PAGO OFICINA LOCAL / TEAM", "% CATEGORÍA",
     "PAGO REAL ASESOR", "COMISIÓN TOTAL", "T.C.", "PROPIETARIO", "TEL. PROPIETARIO", "CLIENTE", "TEL. CLIENTE",
     "EXCLUSIVA", "CATEGORÍA", "TEAM", "ESTADO", "OBSERVACIÓN", "REGISTRADO POR", "OFICINA",
   ];
-  const status = { pendiente_revision: "Pendiente de revisión", observado: "Observado", verificado: "Verificado", rechazado: "Rechazado" };
+  const status = { pendiente_revision: "Pendiente de revisión", observado: "Observado", verificado: "Verificado", rechazado: "Rechazado", anulado: "Anulado" };
   const rows: Cell[][] = [
     ["CENTURY 21 · CONTROL DE CIERRES", ...Array(headers.length - 1).fill(null)],
     headers,
     ...closures.map((closure) => [
-      closure.closingDate, closure.propertyId, closure.captadorName, closure.captadorOffice ?? "", closure.captadorPhone ?? "",
+      closureReferenceCode(closure.id), closure.closingDate, closure.propertyId, closure.captadorName, closure.captadorOffice ?? "", closure.captadorPhone ?? "",
       closure.colocadorName, closure.colocadorOffice ?? "", closure.colocadorPhone ?? "", closure.propertyAddress,
       closure.propertyType ?? "", closure.transactionType, closure.transactionAmount, closure.commissionBasePercent ?? 0,
       closure.commissionBaseAmount ?? 0, closure.nationalOfficePercent, closure.nationalOfficePayment,
@@ -50,7 +51,7 @@ export function buildClosureXlsx(closures: Closure[], offices: Record<string, st
     const cells = row.map((value, columnIndex) => cellXml(`${columnName(columnIndex)}${rowIndex + 1}`, value, style)).join("");
     return `<row r="${rowIndex + 1}">${cells}</row>`;
   }).join("");
-  const widths = headers.map((header, index) => index === 8 ? 38 : index === 2 || index === 5 || index === 30 || index === 31 ? 24 : Math.max(16, Math.min(26, header.length + 3)));
+  const widths = headers.map((header, index) => index === 9 ? 38 : index === 3 || index === 6 || index === 31 || index === 32 ? 24 : Math.max(16, Math.min(26, header.length + 3)));
   const columns = widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("");
   const zip = new PizZip();
   zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);

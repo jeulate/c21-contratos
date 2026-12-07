@@ -26,7 +26,7 @@ import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
 import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, listOffices, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
 import { runWithTenantContext } from "@/lib/redis";
-import { createClosure, getClosure, resubmitObservedClosure as saveObservedClosureCorrection, updateClosureStatus, type Closure, type ClosureEvidence, type ClosureStatus } from "@/lib/closures";
+import { createClosure, getClosure, markClosureReviewNotificationAsRead, resubmitObservedClosure as saveObservedClosureCorrection, updateClosureStatus, type Closure, type ClosureEvidence, type ClosureStatus } from "@/lib/closures";
 import { calculateClosureCommission } from "@/lib/closure-commission";
 import { getClosureSettings, isClosureSetupComplete, saveClosureSettings, type ClosureOfficeSettings } from "@/lib/closure-settings";
 import { buscarPropiedadPorId } from "@/lib/services/propiedades-c21";
@@ -791,7 +791,7 @@ export async function lookupC21PropertyAction(id: string) {
 
 export async function changeOfficeClosureStatus(id: string, status: ClosureStatus, notes: string) {
   const session = await requireSession(["admin", "administrativo"]);
-  const parsed = z.object({ status: z.enum(["observado", "verificado"]), notes: z.string().max(500) }).safeParse({ status, notes });
+  const parsed = z.object({ status: z.enum(["observado", "verificado", "rechazado", "anulado"]), notes: z.string().max(500) }).safeParse({ status, notes });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "El estado o el motivo no son válidos." };
   if (session.platformAdmin) {
     const enabledOffices = (await listOffices()).filter((office) => office.closuresEnabled);
@@ -825,6 +825,16 @@ export async function changeOfficeClosureStatus(id: string, status: ClosureStatu
       return { error: error instanceof Error ? error.message : "No se pudo actualizar el cierre." };
     }
   });
+}
+
+export async function markClosureReviewNotificationReadAction(id: string) {
+  const session = await requireSession(["asesor"]);
+  if (session.platformAdmin || !session.officeId) return { error: "No se encontró una oficina activa." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  await withSessionTenant(session, () => markClosureReviewNotificationAsRead(id, session.username));
+  revalidatePath("/dashboard");
+  return { ok: true };
 }
 
 export async function submitObservedClosureCorrection(_: FormState, fd: FormData): Promise<FormState> {
