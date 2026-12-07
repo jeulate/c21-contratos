@@ -1,80 +1,201 @@
 import { redis } from "./redis";
 
-export type ClosureStatus = "pendiente" | "verificado" | "observado" | "anulado";
-export type ClosureType = "venta" | "alquiler" | "anticretico";
+export type ClosureStatus = "pendiente_revision" | "verificado" | "rechazado";
+export type ClosureType = "VENTA" | "ALQUILER" | "ANTICRÉTICO";
+export type ClosureRegistrationRole = "CAPTADOR" | "COLOCADOR" | "AMBOS";
+export type ClosureCalculationType = "INDIVIDUAL" | "TEAM";
+export type ClosureEvidence = {
+  storageKey: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  uploadedAt: string;
+  uploadedBy: string;
+};
 export type ClosureStatusChange = { status: ClosureStatus; notes?: string; changedAt: string; changedBy: string };
 
-/** Closure data is stored inside the authenticated office's Redis namespace. */
 export type Closure = {
   id: string;
   officeId: string;
-  date: string;
-  transactionId: string;
-  type: ClosureType;
+  propertyId: string;
+  registrationRole: ClosureRegistrationRole;
+  closingDate: string;
+  captadorUsername: string;
+  captadorName: string;
+  captadorOffice?: string;
+  captadorPhone?: string;
+  colocadorUsername: string;
+  colocadorName: string;
+  colocadorOffice?: string;
+  colocadorPhone?: string;
   propertyAddress: string;
-  captador: string;
-  colocador?: string;
+  propertyTitle?: string;
+  propertyUrl?: string;
+  transactionType: ClosureType;
+  transactionAmount: number;
+  commissionAmount: number;
+  nationalOfficePercent: number;
+  localOfficePercent: number;
+  nationalOfficePayment: number;
+  localOfficePayment: number;
+  advisorCategoryPercent: number;
+  advisorPayment: number;
+  calculationType?: ClosureCalculationType;
+  categoryIdSnapshot?: string;
+  categoryNameSnapshot?: string;
+  teamIdSnapshot?: string;
+  teamNameSnapshot?: string;
+  teamLeaderUsernameSnapshot?: string;
+  teamLeaderNameSnapshot?: string;
+  teamOfficePercent?: number;
+  teamLeaderPercent?: number;
+  teamLeaderPayment?: number;
+  exchangeRate: number;
+  ownerName: string;
+  ownerPhone: string;
   clientName: string;
-  clientPhone?: string;
-  amount: number;
-  currency: "BOB" | "USD";
-  commissionPercent: number;
-  exchangeRate?: number;
-  exclusivity?: string;
+  clientPhone: string;
+  exclusive: boolean;
+  paymentReceipt?: ClosureEvidence;
+  officeReceipt?: ClosureEvidence;
+  teamLeaderReceipt?: ClosureEvidence;
+  rejectionReason?: string;
   status: ClosureStatus;
-  notes?: string;
+  registeredBy: string;
+  registeredByName: string;
   createdAt: string;
-  createdBy: string;
+  createdAtBolivia: string;
   updatedAt: string;
-  updatedBy: string;
   history: ClosureStatusChange[];
 };
 
+export type ClosureDeclarationInput = Pick<Closure,
+  | "propertyId" | "registrationRole" | "closingDate" | "captadorUsername" | "captadorName" | "captadorOffice" | "captadorPhone"
+  | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "propertyAddress" | "propertyTitle" | "propertyUrl"
+  | "transactionType" | "transactionAmount" | "exchangeRate" | "ownerName" | "ownerPhone" | "clientName" | "clientPhone" | "exclusive"
+>;
+
 const allKey = "closures:all";
 const recordKey = (id: string) => `closure:${id}`;
-const validId = (id: string) => /^[a-f0-9-]{8,40}$/i.test(id);
+const validId = (id: string) => /^[a-f0-9-]{36}$/i.test(id);
+
+function rolesOverlap(existing: ClosureRegistrationRole, incoming: ClosureRegistrationRole) {
+  return existing === "AMBOS" || incoming === "AMBOS" || existing === incoming;
+}
 
 export async function listClosures() {
   const ids = await redis.zrange<string[]>(allKey, 0, -1, { rev: true });
   if (!ids.length) return [];
   const records = await redis.mget<(Closure | null)[]>(...ids.map(recordKey));
-  return records.filter((record): record is Closure => Boolean(record));
+  return records.filter((record): record is Closure => Boolean(record)).map(normalizeClosure);
+}
+
+function normalizeClosure(record: Closure): Closure {
+  const legacy = record as unknown as Omit<Closure, "status" | "history"> & { status: string; history?: { status: string; changedAt: string; changedBy: string; notes?: string }[] } & {
+    date?: string; transactionId?: string; type?: string; captador?: string; colocador?: string;
+    clientPhone?: string; amount?: number; exchangeRate?: number; exclusivity?: string;
+    notes?: string; createdBy?: string; updatedBy?: string;
+  };
+  if (legacy.propertyId && legacy.transactionType) return record;
+  const status: ClosureStatus = legacy.status === "verificado" ? "verificado" : legacy.status === "rechazado" ? "rechazado" : "pendiente_revision";
+  const changedAt = legacy.createdAt ?? new Date().toISOString();
+  return {
+    ...legacy,
+    propertyId: legacy.transactionId ?? legacy.id,
+    registrationRole: legacy.colocador ? "AMBOS" : "CAPTADOR",
+    closingDate: legacy.date ?? changedAt.slice(0, 10),
+    captadorUsername: legacy.createdBy ?? legacy.registeredBy ?? "",
+    captadorName: legacy.captador ?? legacy.registeredByName ?? legacy.createdBy ?? "Asesor",
+    colocadorUsername: legacy.colocador ? legacy.createdBy ?? legacy.registeredBy ?? "" : "",
+    colocadorName: legacy.colocador ?? "No asignado",
+    propertyAddress: legacy.propertyAddress ?? "Dirección no registrada",
+    transactionType: (legacy.type?.toUpperCase() === "ANTICRETICO" ? "ANTICRÉTICO" : legacy.type?.toUpperCase() === "ALQUILER" ? "ALQUILER" : "VENTA"),
+    transactionAmount: legacy.amount ?? 0,
+    commissionAmount: 0,
+    nationalOfficePercent: 0,
+    localOfficePercent: 0,
+    nationalOfficePayment: 0,
+    localOfficePayment: 0,
+    advisorCategoryPercent: 0,
+    advisorPayment: 0,
+    exchangeRate: legacy.exchangeRate ?? 1,
+    ownerName: legacy.clientName ?? "No registrado",
+    ownerPhone: legacy.clientPhone ?? "",
+    clientName: legacy.clientName ?? "No registrado",
+    clientPhone: legacy.clientPhone ?? "",
+    exclusive: Boolean(legacy.exclusivity),
+    status,
+    rejectionReason: legacy.notes,
+    registeredBy: legacy.createdBy ?? legacy.registeredBy ?? "",
+    registeredByName: legacy.registeredByName ?? legacy.createdBy ?? "Usuario anterior",
+    createdAt: changedAt,
+    createdAtBolivia: legacy.createdAtBolivia ?? changedAt,
+    updatedAt: legacy.updatedAt ?? changedAt,
+    history: (legacy.history ?? []).map((entry) => ({ ...entry, status: entry.status === "verificado" ? "verificado" : entry.status === "pendiente" || entry.status === "pendiente_revision" ? "pendiente_revision" : "rechazado" })),
+  };
 }
 
 export async function getClosure(id: string) {
   if (!validId(id)) return null;
-  return redis.get<Closure>(recordKey(id));
+  const record = await redis.get<Closure>(recordKey(id));
+  return record ? normalizeClosure(record) : null;
 }
 
-export async function createClosure(input: Omit<Closure, "id" | "officeId" | "status" | "createdAt" | "createdBy" | "updatedAt" | "updatedBy" | "history">, officeId: string, by: string) {
-  const now = new Date().toISOString();
-  const record: Closure = {
+export async function createClosure(input: ClosureDeclarationInput, officeId: string, by: string, byName: string) {
+  const existing = await listClosures();
+  const duplicate = existing.find((closure) => closure.propertyId === input.propertyId && closure.status !== "rechazado" && rolesOverlap(closure.registrationRole, input.registrationRole));
+  if (duplicate) throw new Error(`Ya existe una declaratoria activa para el inmueble ${input.propertyId} con ese rol.`);
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const id = crypto.randomUUID();
+  const closure: Closure = {
     ...input,
-    id: crypto.randomUUID(),
+    id,
     officeId,
-    status: "pendiente",
-    createdAt: now,
-    createdBy: by,
-    updatedAt: now,
-    updatedBy: by,
-    history: [{ status: "pendiente", changedAt: now, changedBy: by }],
+    // Commission values are fixed after the office config stage; the advisor cannot supply them.
+    commissionAmount: 0,
+    nationalOfficePercent: 0,
+    localOfficePercent: 0,
+    nationalOfficePayment: 0,
+    localOfficePayment: 0,
+    advisorCategoryPercent: 0,
+    advisorPayment: 0,
+    status: "pendiente_revision",
+    registeredBy: by,
+    registeredByName: byName,
+    createdAt: nowIso,
+    createdAtBolivia: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/La_Paz", dateStyle: "short", timeStyle: "medium" }).format(now).replace(" ", "T"),
+    updatedAt: nowIso,
+    history: [{ status: "pendiente_revision", changedAt: nowIso, changedBy: by }],
   };
-  await redis.set(recordKey(record.id), record);
-  await redis.zadd(allKey, { score: Date.parse(record.date), member: record.id });
-  return record;
+  await redis.set(recordKey(id), closure);
+  await redis.zadd(allKey, { score: now.getTime(), member: id });
+  return closure;
+}
+
+export function hasRequiredClosureReceipts(closure: Pick<Closure, "calculationType" | "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt">) {
+  return closure.calculationType === "TEAM"
+    ? Boolean(closure.officeReceipt && closure.teamLeaderReceipt)
+    : Boolean(closure.paymentReceipt);
 }
 
 export async function updateClosureStatus(id: string, status: ClosureStatus, notes: string | undefined, by: string) {
   const current = await getClosure(id);
-  if (!current) throw new Error("No se encontró el cierre.");
+  if (!current) throw new Error("No se encontró la declaratoria de cierre.");
+  if (status === "verificado" && !hasRequiredClosureReceipts(current)) {
+    throw new Error(current.calculationType === "TEAM"
+      ? "No se puede verificar un cierre Team: faltan los comprobantes de oficina o Team Leader."
+      : "No se puede verificar el cierre: falta el comprobante de pago.");
+  }
+  if (status === "rechazado" && !notes?.trim()) throw new Error("Debes indicar el motivo del rechazo.");
   const now = new Date().toISOString();
   const cleanNotes = notes?.trim() || undefined;
   const next: Closure = {
     ...current,
     status,
-    notes: cleanNotes,
+    rejectionReason: status === "rechazado" ? cleanNotes : undefined,
     updatedAt: now,
-    updatedBy: by,
     history: [...current.history, { status, ...(cleanNotes ? { notes: cleanNotes } : {}), changedAt: now, changedBy: by }],
   };
   await redis.set(recordKey(id), next);

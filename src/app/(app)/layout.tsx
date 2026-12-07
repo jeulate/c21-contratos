@@ -17,7 +17,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/gestion-contratos", label: "Gestión de contratos", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
     ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
-    ...(session.role === "admin" && !session.platformAdmin && office?.closuresEnabled ? [{ href: "/cierres", label: "Gestión de cierres", icon: "closures" as const }] : []),
+    ...(session.role === "admin" && !session.platformAdmin && office?.closuresEnabled ? [
+      { href: "/cierres", label: "Bandeja", icon: "closures" as const, group: "Gestión de cierres" },
+      { href: "/cierres/asesores", label: "Asesores", icon: "users" as const, group: "Gestión de cierres" },
+      { href: "/cierres/configuracion", label: "Configuración", icon: "contracts" as const, group: "Gestión de cierres" },
+    ] : []),
+    ...(session.role === "asesor" && !session.platformAdmin && office?.closuresEnabled ? [{ href: "/cierres/nueva", label: "Declarar cierre", icon: "closures" as const }] : []),
   ];
   const profileUser = session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? await getUser(session.username) : null;
 
