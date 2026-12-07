@@ -99,8 +99,10 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
         <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
       </div>
 
-      <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
-      {showClosureReviews && <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />}
+      <div className={`grid min-w-0 items-start gap-4 ${showClosureReviews ? "xl:grid-cols-2" : ""}`}>
+        <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
+        {showClosureReviews && <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />}
+      </div>
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
         <section className="panel min-w-0 overflow-hidden">

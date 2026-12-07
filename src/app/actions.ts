@@ -789,9 +789,9 @@ export async function lookupC21PropertyAction(id: string) {
   return { property };
 }
 
-export async function changeOfficeClosureStatus(id: string, status: ClosureStatus, notes: string) {
+export async function changeOfficeClosureStatus(id: string, status: ClosureStatus, notes: string, receiptReplacementRequired = false) {
   const session = await requireSession(["admin", "administrativo"]);
-  const parsed = z.object({ status: z.enum(["observado", "verificado", "rechazado", "anulado"]), notes: z.string().max(500) }).safeParse({ status, notes });
+  const parsed = z.object({ status: z.enum(["observado", "verificado", "rechazado", "anulado"]), notes: z.string().max(500), receiptReplacementRequired: z.boolean() }).safeParse({ status, notes, receiptReplacementRequired });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "El estado o el motivo no son válidos." };
   if (session.platformAdmin) {
     const enabledOffices = (await listOffices()).filter((office) => office.closuresEnabled);
@@ -800,7 +800,7 @@ export async function changeOfficeClosureStatus(id: string, status: ClosureStatu
       try {
         updated = await runWithTenantContext(office.id, async () => {
           if (!(await getClosure(id))) return false;
-          await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username);
+          await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username, parsed.data.receiptReplacementRequired);
           return true;
         });
       } catch (error) {
@@ -818,7 +818,7 @@ export async function changeOfficeClosureStatus(id: string, status: ClosureStatu
   if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
   return withSessionTenant(session, async () => {
     try {
-      await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username);
+      await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username, parsed.data.receiptReplacementRequired);
       revalidatePath("/cierres");
       return { ok: "Estado del cierre actualizado." };
     } catch (error) {
@@ -885,7 +885,10 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
       for (const slot of requiredReceiptSlots) {
         const fieldName = slot === "payment" ? "paymentReceipt" : slot === "office" ? "officeReceipt" : "teamLeaderReceipt";
         const file = fd.get(fieldName);
-        if (!(file instanceof File) || file.size === 0) return { error: closure.calculationType === "TEAM" ? "Vuelve a adjuntar los comprobantes de oficina y Team Leader." : "Vuelve a adjuntar el comprobante de comisión." };
+        if (!(file instanceof File) || file.size === 0) {
+          if (closure.receiptReplacementRequired) return { error: closure.calculationType === "TEAM" ? "Administración solicitó nuevamente los comprobantes de oficina y Team Leader." : "Administración solicitó nuevamente el comprobante de comisión." };
+          continue;
+        }
         if (file.size > MAX_CONTRACT_EVIDENCE_BYTES) return { error: "Cada comprobante debe pesar como máximo 1 MB." };
         const bytes = Buffer.from(await file.arrayBuffer());
         if (!isValidClosureReceipt(bytes, file.type)) return { error: "Adjunta imágenes válidas en JPG, PNG o WebP." };
@@ -911,6 +914,7 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
       }, commission);
       const oldReceipts: { slot: (typeof requiredReceiptSlots)[number]; evidence: ClosureEvidence }[] = [];
       for (const slot of requiredReceiptSlots) {
+        if (!uploaded.some((item) => item.slot === slot)) continue;
         const evidence = slot === "payment" ? closure.paymentReceipt : slot === "office" ? closure.officeReceipt : closure.teamLeaderReceipt;
         if (evidence) oldReceipts.push({ slot, evidence });
       }

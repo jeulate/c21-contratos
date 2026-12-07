@@ -68,6 +68,7 @@ export type Closure = {
   commissionAccountSnapshot?: { bank: string; account: string; holder: string; taxId: string };
   rejectionReason?: string;
   advisorReviewReadAt?: string;
+  receiptReplacementRequired?: boolean;
   status: ClosureStatus;
   registeredBy: string;
   registeredByName: string;
@@ -180,7 +181,7 @@ export function hasRequiredClosureReceipts(closure: Pick<Closure, "calculationTy
     : Boolean(closure.paymentReceipt);
 }
 
-export async function updateClosureStatus(id: string, status: ClosureStatus, notes: string | undefined, by: string) {
+export async function updateClosureStatus(id: string, status: ClosureStatus, notes: string | undefined, by: string, receiptReplacementRequired = false) {
   const current = await getClosure(id);
   if (!current) throw new Error("No se encontró la declaratoria de cierre.");
   if (!["pendiente_revision", "observado"].includes(current.status) || !["observado", "verificado", "rechazado", "anulado"].includes(status)) {
@@ -198,6 +199,7 @@ export async function updateClosureStatus(id: string, status: ClosureStatus, not
     ...current,
     status,
     rejectionReason: status === "verificado" ? undefined : cleanNotes,
+    receiptReplacementRequired: status === "observado" && receiptReplacementRequired,
     advisorReviewReadAt: undefined,
     updatedAt: now,
     history: [...current.history, { status, ...(cleanNotes ? { notes: cleanNotes } : {}), changedAt: now, changedBy: by }],
@@ -214,7 +216,6 @@ export function listUnreadClosureReviewNotifications(closures: Closure[], userna
       return Boolean(review && closure.advisorReviewReadAt !== review.changedAt);
     })
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 3);
 }
 
 export async function markClosureReviewNotificationAsRead(id: string, username: string) {
@@ -236,6 +237,7 @@ export async function resubmitObservedClosure(id: string, by: string, changes: P
     ...commission,
     status: "pendiente_revision",
     rejectionReason: undefined,
+    receiptReplacementRequired: false,
     updatedAt: now,
     history: [...current.history, { status: "pendiente_revision", notes: "El asesor actualizó los datos y reenvió el cierre.", changedAt: now, changedBy: by }],
   };

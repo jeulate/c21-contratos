@@ -7,10 +7,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ username: string }> }) {
   const session = await getSession();
-  if (!session || (!session.platformAdmin && !["admin", "administrativo", "legal"].includes(session.role))) {
+  const { username } = await params;
+  const isAdvisorViewingOwnPhoto = session?.role === "asesor" && session.username === username;
+  if (!session || (!session.platformAdmin && !isAdvisorViewingOwnPhoto && !["admin", "administrativo", "legal"].includes(session.role))) {
     return new NextResponse("No autorizado", { status: 401 });
   }
-  const { username } = await params;
   const user = await getUser(username);
   if (!user?.officeId || (!session.platformAdmin && user.officeId !== session.officeId)) return new NextResponse("Foto no encontrada", { status: 404 });
   const profile = user?.role === "asesor" ? user.advisorProfile : undefined;

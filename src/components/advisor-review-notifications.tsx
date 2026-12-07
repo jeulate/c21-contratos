@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { markAdvisorReviewNotificationReadAction } from "@/app/actions";
 import { typeLabel } from "@/lib/contract-types";
@@ -24,7 +25,8 @@ export function AdvisorReviewNotifications({
   const [readIds, setReadIds] = useState(() => new Set(readNotificationIds));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const unread = notifications.filter((notification) => !readIds.has(notification.id)).slice(0, 3);
+  const allUnread = notifications.filter((notification) => !readIds.has(notification.id));
+  const unread = allUnread.slice(0, 3);
 
   async function openNotification(event: MouseEvent<HTMLAnchorElement>, notification: AdvisorReviewNotification) {
     event.preventDefault();
@@ -48,10 +50,10 @@ export function AdvisorReviewNotifications({
     <section aria-label="Actualizaciones de revisión de contratos" aria-live="polite" className="panel overflow-hidden">
       <div className="flex flex-col gap-2 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <h2 className="text-base font-semibold text-ink dark:text-white">Actualizaciones de revisión</h2>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Hasta 3 avisos recientes, uno por contrato. Se retiran al abrirlos.</p>
+          <h2 className="text-base font-semibold text-ink dark:text-white">Observaciones de contratos</h2>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Las 3 actualizaciones más recientes, una por contrato.</p>
         </div>
-        <span className="text-xs tabular-nums text-ink-mute dark:text-carbon-400">{unread.length} aviso{unread.length === 1 ? "" : "s"} reciente{unread.length === 1 ? "" : "s"}</span>
+        <div className="flex items-center gap-3"><span className="text-xs tabular-nums text-ink-mute dark:text-carbon-400">{allUnread.length} pendiente{allUnread.length === 1 ? "" : "s"}</span><Link href="/contratos" className="btn-secondary px-3 py-1.5 text-xs">Ver contratos</Link></div>
       </div>
 
       {error && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200 sm:px-6">{error}</p>}
@@ -81,6 +83,7 @@ export function AdvisorReviewNotifications({
         <p className="text-sm font-medium text-ink dark:text-white">No tienes actualizaciones pendientes.</p>
         <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Las observaciones, aprobaciones y rechazos nuevos aparecerán aquí.</p>
       </div>}
+      {allUnread.length > unread.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver las {allUnread.length - unread.length} actualizaciones restantes →</Link></div>}
     </section>
   );
 }
