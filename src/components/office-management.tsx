@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useFormState } from "react-dom";
-import { createOfficeAction, updateOfficeSubscriptionAction, type FormState } from "@/app/actions";
+import { createOfficeAction, setOfficeClosuresEnabledAction, updateOfficeSubscriptionAction, type FormState } from "@/app/actions";
 import { SubmitButton } from "./submit-button";
 import type { Office } from "@/lib/offices";
 
@@ -83,12 +83,41 @@ function OfficeSubscriptionForm({ office }: { office: Office }) {
   </>;
 }
 
+function OfficeClosuresAccess({ office }: { office: Office }) {
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const enabled = office.closuresEnabled === true;
+  function confirmChange() {
+    startTransition(async () => {
+      const result = await setOfficeClosuresEnabledAction(office.id, !enabled);
+      setMessage({ text: result.error ?? result.ok ?? "", error: Boolean(result.error) });
+      setConfirming(false);
+    });
+  }
+  return <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-stone-50 px-4 py-3 dark:bg-carbon-800">
+    <div><p className="text-sm font-medium text-ink dark:text-white">Gestión de cierres</p><p className="mt-0.5 text-xs text-ink-mute dark:text-carbon-400">{enabled ? "Disponible para el administrador de esta oficina." : "Módulo no incluido en esta oficina."}</p>{message && <p role={message.error ? "alert" : "status"} className={`mt-1 text-xs ${message.error ? "text-red-600 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>{message.text}</p>}</div>
+    <label className={`inline-flex items-center gap-2 ${office.status === "active" ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
+      <span className="text-xs font-semibold text-ink-mute dark:text-carbon-400">{enabled ? "Habilitado" : "Deshabilitado"}</span>
+      <input type="checkbox" role="switch" checked={enabled} disabled={office.status !== "active" || isPending} onChange={() => setConfirming(true)} className="peer sr-only" aria-label={`${enabled ? "Deshabilitar" : "Habilitar"} Gestión de cierres para ${office.name}`} />
+      <span aria-hidden="true" className="relative h-6 w-11 rounded-full bg-carbon-300 transition-colors peer-checked:bg-gold-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold-600 dark:bg-carbon-700 dark:peer-checked:bg-gold-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
+    </label>
+    {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+      <section role="alertdialog" aria-modal="true" aria-labelledby={`closures-access-title-${office.id}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
+        <h3 id={`closures-access-title-${office.id}`} className="text-lg font-semibold text-ink dark:text-white">{enabled ? "Deshabilitar módulo" : "Habilitar Gestión de cierres"}</h3>
+        <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">{enabled ? <>El administrador de <span className="font-medium text-ink dark:text-white">{office.name}</span> dejará de acceder a sus cierres mientras el módulo esté deshabilitado. Los registros se conservarán.</> : <>Se habilitará Gestión de cierres para <span className="font-medium text-ink dark:text-white">{office.name}</span>. Solo su administrador de oficina podrá gestionarlos.</>}</p>
+        <div className="mt-5 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setConfirming(false)}>Cancelar</button><button type="button" className="btn" disabled={isPending} onClick={confirmChange}>Confirmar</button></div>
+      </section>
+    </div>}
+  </div>;
+}
+
 export function OfficeManagement({ offices }: { offices: Office[] }) {
   return <div className="space-y-5">
     <CreateOfficeForm />
     <section className="panel space-y-4 p-5 sm:p-6">
       <div><h2 className="text-sm font-semibold text-ink dark:text-white">Oficinas registradas</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{offices.length} oficina{offices.length === 1 ? "" : "s"} · cada una con datos y almacenamiento separados</p></div>
-      {offices.map((office) => <OfficeSubscriptionForm key={office.id} office={office} />)}
+      {offices.map((office) => <div key={office.id} className="space-y-3"><OfficeSubscriptionForm office={office} /><OfficeClosuresAccess office={office} /></div>)}
     </section>
   </div>;
 }

@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import type { Role } from "@/lib/session";
 import { SessionActivityMonitor } from "@/components/session-activity-monitor";
 
-type AppLink = { href: string; label: string; icon: "dashboard" | "contracts" | "users" | "new" };
+type AppLink = { href: string; label: string; icon: "dashboard" | "contracts" | "users" | "new" | "closures" };
 
 function Icon({ name, className = "h-5 w-5" }: { name: AppLink["icon"] | "menu" | "logout" | "chevron"; className?: string }) {
   const paths: Record<string, React.ReactNode> = {
@@ -16,6 +16,7 @@ function Icon({ name, className = "h-5 w-5" }: { name: AppLink["icon"] | "menu" 
     contracts: <><path d="M7 3.75h7l4 4v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
     users: <><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20" /><circle cx="9.5" cy="7" r="3.5" /><path d="M17 11a3.5 3.5 0 0 0 0-7m4 16v-1.5a4 4 0 0 0-3-3.87" /></>,
     new: <><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M12 8v8m-4-4h8" /></>,
+    closures: <><path d="M6 3.75h12a1.5 1.5 0 0 1 1.5 1.5v14.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V5.25A1.5 1.5 0 0 1 6 3.75Z" /><path d="M8 8h8M8 12h8M8 16h4" /><path d="M8 2v3m8-3v3" /></>,
     menu: <><path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" /></>,
     logout: <><path strokeLinecap="round" strokeLinejoin="round" d="M10 17l5-5-5-5m5 5H3" /><path strokeLinecap="round" d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /></>,
     chevron: <path strokeLinecap="round" strokeLinejoin="round" d="m9 18 6-6-6-6" />,
@@ -34,6 +35,7 @@ const pageName: Record<string, string> = {
   "/perfil": "Mi perfil",
   "/configuracion-contratos": "Configuración de contratos",
   "/gestion-contratos": "Gestión de contratos",
+  "/cierres": "Gestión de cierres",
   "/plantillas": "Plantillas legales",
   "/plantillas/ventas": "Plantilla · Exclusiva de venta",
   "/plantillas/alquiler": "Plantilla · Exclusiva de alquiler",

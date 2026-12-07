@@ -17,6 +17,9 @@ export type Office = {
   createdBy: string;
   updatedAt: string;
   updatedBy: string;
+  closuresEnabled?: boolean;
+  closuresUpdatedAt?: string;
+  closuresUpdatedBy?: string;
 };
 
 const officeKey = (id: string) => `office:${id}`;
@@ -113,6 +116,23 @@ export async function updateOfficeSubscription(id: string, input: { status: Offi
   };
   await redis.global.set(officeKey(id), next);
   await setOfficeUsersAccess(id, status === "active", getPlatformAdminUsername());
+  return next;
+}
+
+/** Feature flags belong to the platform tenant directory and are never user-editable. */
+export async function setOfficeClosuresEnabled(id: string, enabled: boolean, by: string) {
+  const office = await getOffice(id);
+  if (!office) throw new Error("No se encontró la oficina.");
+  if (enabled && !isOfficeAccessActive(office)) throw new Error("Activa la oficina y su suscripción antes de habilitar Gestión de cierres.");
+  const next: Office = {
+    ...office,
+    closuresEnabled: enabled,
+    closuresUpdatedAt: new Date().toISOString(),
+    closuresUpdatedBy: by,
+    updatedAt: new Date().toISOString(),
+    updatedBy: by,
+  };
+  await redis.global.set(officeKey(id), next);
   return next;
 }
 

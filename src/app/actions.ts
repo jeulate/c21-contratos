@@ -24,9 +24,16 @@ import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvi
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
-import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, updateOfficeSubscription } from "@/lib/offices";
+import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
+import { createClosure, updateClosureStatus, type ClosureStatus } from "@/lib/closures";
 
 export type FormState = { error?: string; ok?: string; revision?: string };
+function isRealISODate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
 
 /* ---------- Sesión ---------- */
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
@@ -537,6 +544,70 @@ export async function updateOfficeSubscriptionAction(id: string, _: FormState, f
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo actualizar la oficina." };
   }
+}
+
+export async function setOfficeClosuresEnabledAction(id: string, enabled: boolean) {
+  const session = await requirePlatformAdmin();
+  try {
+    const office = await setOfficeClosuresEnabled(id, enabled, session.username);
+    revalidatePath("/empresas");
+    revalidatePath("/cierres");
+    revalidatePath("/", "layout");
+    return { ok: office.closuresEnabled ? "Gestión de cierres habilitada para la oficina." : "Gestión de cierres deshabilitada para la oficina." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo actualizar el módulo." };
+  }
+}
+
+export async function createOfficeClosure(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin"]);
+  if (session.platformAdmin || !session.officeId) return { error: "Solo el administrador de una oficina puede gestionar sus cierres." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  return withSessionTenant(session, async () => {
+    const parsed = z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Indica una fecha válida."),
+      transactionId: z.string().trim().min(2, "Indica el identificador de la operación.").max(80),
+      type: z.enum(["venta", "alquiler", "anticretico"]),
+      propertyAddress: z.string().trim().min(3, "Indica la dirección del inmueble.").max(240),
+      captador: z.string().trim().min(2, "Indica el asesor captador.").max(120),
+      colocador: z.string().trim().max(120).optional(),
+      clientName: z.string().trim().min(2, "Indica el nombre del cliente.").max(120),
+      clientPhone: z.string().trim().max(40).optional(),
+      amount: z.coerce.number().finite().positive("El monto debe ser mayor a cero."),
+      currency: z.enum(["BOB", "USD"]),
+      commissionPercent: z.coerce.number().finite().min(0).max(100),
+      exchangeRate: z.preprocess((value) => value === "" ? undefined : value, z.coerce.number().finite().positive().optional()),
+      exclusivity: z.string().trim().max(120).optional(),
+    }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos del cierre." };
+    if (!isRealISODate(parsed.data.date)) return { error: "La fecha del cierre no es válida." };
+    try {
+      await createClosure({ ...parsed.data, date: parsed.data.date, colocador: parsed.data.colocador || undefined, clientPhone: parsed.data.clientPhone || undefined, exclusivity: parsed.data.exclusivity || undefined }, session.officeId!, session.username);
+      revalidatePath("/cierres");
+      return { ok: "Cierre registrado y enviado a verificación.", revision: Date.now().toString() };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo registrar el cierre." };
+    }
+  });
+}
+
+export async function changeOfficeClosureStatus(id: string, status: ClosureStatus, notes: string) {
+  const session = await requireSession(["admin"]);
+  if (session.platformAdmin || !session.officeId) return { error: "Solo el administrador de una oficina puede gestionar sus cierres." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  const parsed = z.object({ status: z.enum(["pendiente", "verificado", "observado", "anulado"]), notes: z.string().max(500) }).safeParse({ status, notes });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "El estado o el motivo no son válidos." };
+  return withSessionTenant(session, async () => {
+    try {
+      await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username);
+      revalidatePath("/cierres");
+      return { ok: "Estado del cierre actualizado." };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo actualizar el cierre." };
+    }
+  });
 }
 
 export async function toggleUser(username: string, active: boolean) {
