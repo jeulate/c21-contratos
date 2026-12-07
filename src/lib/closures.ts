@@ -62,6 +62,7 @@ export type Closure = {
   paymentReceipt?: ClosureEvidence;
   officeReceipt?: ClosureEvidence;
   teamLeaderReceipt?: ClosureEvidence;
+  commissionAccountSnapshot?: { bank: string; account: string; holder: string; taxId: string };
   rejectionReason?: string;
   status: ClosureStatus;
   registeredBy: string;
@@ -76,7 +77,7 @@ export type ClosureDeclarationInput = Pick<Closure,
   | "propertyId" | "registrationRole" | "closingDate" | "captadorUsername" | "captadorName" | "captadorOffice" | "captadorPhone"
   | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "propertyAddress" | "propertyType" | "propertyTitle" | "propertyUrl"
   | "transactionType" | "transactionAmount" | "exchangeRate" | "ownerName" | "ownerPhone" | "clientName" | "clientPhone" | "exclusive"
->;
+> & Pick<Closure, "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt" | "commissionAccountSnapshot">;
 
 const allKey = "closures:all";
 const recordKey = (id: string) => `closure:${id}`;
@@ -144,14 +145,13 @@ export async function getClosure(id: string) {
   return record ? normalizeClosure(record) : null;
 }
 
-export async function createClosure(input: ClosureDeclarationInput, officeId: string, by: string, byName: string, commission: Pick<Closure, "commissionAmount" | "nationalOfficePercent" | "localOfficePercent" | "nationalOfficePayment" | "localOfficePayment" | "advisorCategoryPercent" | "advisorPayment" | "calculationType" | "categoryIdSnapshot" | "categoryNameSnapshot" | "teamIdSnapshot" | "teamNameSnapshot" | "teamLeaderUsernameSnapshot" | "teamLeaderNameSnapshot" | "teamOfficePercent" | "teamLeaderPercent" | "teamLeaderPayment" | "commissionBasePercent" | "commissionBaseAmount">) {
+export async function createClosure(input: ClosureDeclarationInput, officeId: string, by: string, byName: string, commission: Pick<Closure, "commissionAmount" | "nationalOfficePercent" | "localOfficePercent" | "nationalOfficePayment" | "localOfficePayment" | "advisorCategoryPercent" | "advisorPayment" | "calculationType" | "categoryIdSnapshot" | "categoryNameSnapshot" | "teamIdSnapshot" | "teamNameSnapshot" | "teamLeaderUsernameSnapshot" | "teamLeaderNameSnapshot" | "teamOfficePercent" | "teamLeaderPercent" | "teamLeaderPayment" | "commissionBasePercent" | "commissionBaseAmount">, id = crypto.randomUUID()) {
   const existing = await listClosures();
   const duplicate = existing.find((closure) => closure.propertyId === input.propertyId && closure.status !== "rechazado" && rolesOverlap(closure.registrationRole, input.registrationRole));
   if (duplicate) throw new Error(`Ya existe una declaratoria activa para el inmueble ${input.propertyId} con ese rol.`);
 
   const now = new Date();
   const nowIso = now.toISOString();
-  const id = crypto.randomUUID();
   const closure: Closure = {
     ...input,
     id,

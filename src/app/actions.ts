@@ -20,7 +20,7 @@ import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { isContractValidityUnit, validityInWords } from "@/lib/contract-validity";
 import type { ContractFormOptions, CountryCallingCode } from "@/lib/contract-form-option-defaults";
 import { validateHtmlTemplateMarkers } from "@/lib/contract-html-document";
-import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto } from "@/lib/contract-evidence";
+import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto, saveClosureReceipt, deleteClosureReceipt, MAX_CONTRACT_EVIDENCE_BYTES } from "@/lib/contract-evidence";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
@@ -571,6 +571,8 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
   return withSessionTenant(session, async () => {
     const closureSettings = await getClosureSettings();
     if (!isClosureSetupComplete(closureSettings)) return { error: "La administración aún no completó la configuración de categorías y comisiones de cierres." };
+    const account = closureSettings.commissionAccount;
+    if (!account || !account.bank.trim() || !account.account.trim() || !account.holder.trim() || !account.taxId.trim()) return { error: "La cuenta bancaria para depósitos aún no está configurada por Administración." };
     const officeUsers = await listUsers();
     const advisorsInOffice = officeUsers.filter((user) => user.role === "asesor" && user.active);
     const registeringAdvisor = advisorsInOffice.find((user) => user.username === session.username);
@@ -600,10 +602,15 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
     if (parsed.data.registrationRole === "CAPTADOR" && parsed.data.captadorUsername !== session.username) return { error: "Si declaras como captador, debes seleccionar tu propio usuario." };
     if (parsed.data.registrationRole === "COLOCADOR" && parsed.data.colocadorUsername !== session.username) return { error: "Si declaras como colocador, debes seleccionar tu propio usuario." };
     if (parsed.data.registrationRole === "AMBOS" && (parsed.data.captadorUsername !== session.username || parsed.data.colocadorUsername !== session.username)) return { error: "Si declaras ambos roles, debes figurar como captador y colocador." };
+    const closureId = crypto.randomUUID();
+    const uploadedReceipts: { slot: "payment" | "office" | "team-leader"; evidence: Awaited<ReturnType<typeof saveClosureReceipt>> }[] = [];
     try {
       const captador = advisorsInOffice.find((user) => user.username === parsed.data.captadorUsername);
       const colocador = advisorsInOffice.find((user) => user.username === parsed.data.colocadorUsername);
       if (!captador || !colocador) return { error: "Selecciona asesores activos de esta oficina." };
+      const property = await buscarPropiedadPorId(parsed.data.propertyId);
+      if (!property) return { error: "No se pudo volver a verificar la publicación de C21. Busca nuevamente el ID e inténtalo otra vez." };
+      const verifiedTransactionType = property.tipoOperacion ?? parsed.data.transactionType;
       const category = closureSettings.categories.find((item) => item.id === registeringAdvisor.closureCategoryId && item.active);
       if (!category) return { error: "Tu categoría de cierre está inactiva. Contacta a Administración." };
       const assignedTeam = registeringAdvisor.closureTeamId
@@ -618,17 +625,47 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       if (usesTeamCommission && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Los porcentajes de comisión Team de tu categoría aún no están configurados. Contacta a Administración." };
       const commission = calculateClosureCommission({
         amount: parsed.data.transactionAmount,
-        transactionType: parsed.data.transactionType,
+        transactionType: verifiedTransactionType,
         sameAdvisor: parsed.data.captadorUsername === parsed.data.colocadorUsername,
         nationalPercent: closureSettings.nationalOfficePercent!,
         category,
         isTeam: usesTeamCommission,
       });
+      const requiredReceiptSlots = usesTeamCommission ? ["office", "team-leader"] as const : ["payment"] as const;
+      const isValidReceipt = (bytes: Buffer, mimeType: string) => {
+        if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        if (mimeType === "image/png") return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+        if (mimeType === "image/webp") return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+        return false;
+      };
+      const receiptData: Record<string, Awaited<ReturnType<typeof saveClosureReceipt>>> = {};
+      const receiptFiles = new Map<(typeof requiredReceiptSlots)[number], { file: File; bytes: Buffer }>();
+      for (const slot of requiredReceiptSlots) {
+        const file = fd.get(slot === "payment" ? "paymentReceipt" : slot === "office" ? "officeReceipt" : "teamLeaderReceipt");
+        if (!(file instanceof File) || file.size === 0) return { error: usesTeamCommission ? "Adjunta los comprobantes de pago a la oficina y al Team Leader." : "Adjunta la imagen del comprobante de pago de la comisión." };
+        if (file.size > MAX_CONTRACT_EVIDENCE_BYTES) return { error: "Cada comprobante debe pesar como máximo 1 MB." };
+        const bytes = Buffer.from(await file.arrayBuffer());
+        if (!isValidReceipt(bytes, file.type)) return { error: "Adjunta imágenes válidas en JPG, PNG o WebP." };
+        receiptFiles.set(slot, { file, bytes });
+      }
+      for (const slot of requiredReceiptSlots) {
+        const { file, bytes } = receiptFiles.get(slot)!;
+        const evidence = await saveClosureReceipt(officeId, session.username, closureId, slot, file.name, file.type, bytes);
+        uploadedReceipts.push({ slot, evidence });
+        receiptData[slot] = evidence;
+      }
       await createClosure({
         ...parsed.data,
-        propertyTitle: parsed.data.propertyTitle || undefined,
-        propertyType: parsed.data.propertyType || undefined,
-        propertyUrl: parsed.data.propertyUrl || undefined,
+        propertyId: property.id,
+        propertyAddress: property.direccion ?? "Dirección no publicada en C21",
+        propertyType: property.tipoInmueble ?? "No especificado",
+        propertyTitle: property.titulo,
+        propertyUrl: property.url,
+        transactionType: verifiedTransactionType,
+        ...(receiptData.payment ? { paymentReceipt: receiptData.payment } : {}),
+        ...(receiptData.office ? { officeReceipt: receiptData.office } : {}),
+        ...(receiptData["team-leader"] ? { teamLeaderReceipt: receiptData["team-leader"] } : {}),
+        commissionAccountSnapshot: { bank: account.bank, account: account.account, holder: account.holder, taxId: account.taxId },
         captadorName: captador.advisorProfile?.fullName ?? captador.name,
         captadorOffice: office.name,
         captadorPhone: captador.advisorProfile?.mobile,
@@ -641,12 +678,15 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
         categoryNameSnapshot: category.name,
         ...(assignedTeam ? { teamIdSnapshot: assignedTeam.id, teamNameSnapshot: assignedTeam.name } : {}),
         ...(teamLeader ? { teamLeaderUsernameSnapshot: teamLeader.username, teamLeaderNameSnapshot: teamLeader.advisorProfile?.fullName ?? teamLeader.name } : {}),
-      });
+      }, closureId);
       revalidatePath("/cierres");
       revalidatePath("/cierres/nueva");
       revalidatePath("/dashboard");
       return { ok: "Declaratoria registrada y enviada a revisión de tu oficina.", revision: Date.now().toString() };
     } catch (error) {
+      // A Bunny upload may succeed before a later upload or Redis write fails.
+      // Remove any orphaned images so incomplete submissions do not accumulate.
+      await Promise.all(uploadedReceipts.map(({ slot, evidence }) => deleteClosureReceipt(officeId, session.username, closureId, slot, evidence).catch(() => undefined)));
       return { error: error instanceof Error ? error.message : "No se pudo registrar el cierre." };
     }
   });
@@ -661,10 +701,13 @@ export async function saveClosureOfficeSettingsAction(_: FormState, fd: FormData
   try { raw = JSON.parse(String(fd.get("settings") ?? "")); } catch { return { error: "No se pudo leer la configuración enviada." }; }
   const categorySchema = z.object({ id: z.string().min(1).max(80), name: z.string().trim().min(2).max(80), advisorPercent: z.coerce.number().min(0).max(100), teamOfficePercent: z.coerce.number().min(0).max(100), teamLeaderPercent: z.coerce.number().min(0).max(100), active: z.boolean() });
   const groupSchema = z.object({ id: z.string().min(1).max(80), name: z.string().trim().min(2).max(80), type: z.enum(["TEAM", "TRIPLE_21"]), active: z.boolean(), leaderUsername: z.string().optional() });
-  const parsed = z.object({ nationalOfficePercent: z.coerce.number().min(0).max(100), categories: z.array(categorySchema).max(50), groups: z.array(groupSchema).max(20) }).safeParse(raw);
+  const parsed = z.object({ nationalOfficePercent: z.coerce.number().min(0).max(100), categories: z.array(categorySchema).max(50), groups: z.array(groupSchema).max(20), commissionAccount: z.object({ bank: z.string().trim().max(120), account: z.string().trim().max(120), holder: z.string().trim().max(120), taxId: z.string().trim().max(80) }).optional() }).safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los valores de la configuración." };
   if (parsed.data.categories.length === 0) return { error: "Registra al menos una categoría de asesor." };
   if (parsed.data.categories.some((item) => item.teamOfficePercent + item.teamLeaderPercent > 100)) return { error: "La suma de oficina y Team Leader no puede superar 100 % en una categoría." };
+  const accountValues = parsed.data.commissionAccount ? Object.values(parsed.data.commissionAccount).map((value) => value.trim()) : [];
+  if (accountValues.some(Boolean) && accountValues.some((value) => !value)) return { error: "Completa todos los datos bancarios o deja la cuenta sin configurar." };
+  if (accountValues.length && !accountValues.some(Boolean)) parsed.data.commissionAccount = undefined;
   const duplicateCategoryNames = parsed.data.categories.map((item) => item.name.trim().toLocaleLowerCase("es"));
   const duplicateGroupNames = parsed.data.groups.map((item) => `${item.type}:${item.name.trim().toLocaleLowerCase("es")}`);
   if (new Set(duplicateCategoryNames).size !== duplicateCategoryNames.length || new Set(duplicateGroupNames).size !== duplicateGroupNames.length) return { error: "No se permiten nombres repetidos en categorías o equipos del mismo tipo." };

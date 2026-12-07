@@ -21,6 +21,12 @@ export type ClosureOfficeSettings = {
   nationalOfficePercent: number | null;
   categories: ClosureCategory[];
   groups: ClosureGroup[];
+  commissionAccount?: {
+    bank: string;
+    account: string;
+    holder: string;
+    taxId: string;
+  };
   updatedAt?: string;
   updatedBy?: string;
 };
@@ -32,6 +38,7 @@ export async function getClosureSettings(): Promise<ClosureOfficeSettings> {
     nationalOfficePercent: 8,
     categories: [],
     groups: [],
+    commissionAccount: undefined,
   };
 }
 

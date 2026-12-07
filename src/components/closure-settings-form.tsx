@@ -105,6 +105,13 @@ export function ClosureSettingsForm({ initial, advisors }: { initial: ClosureOff
         <button type="button" disabled={advisors.some((advisor) => advisor.teamId === group.id || advisor.triple21GroupId === group.id)} title={advisors.some((advisor) => advisor.teamId === group.id || advisor.triple21GroupId === group.id) ? "Reasigna primero a los asesores de esta agrupación." : "Quitar agrupación"} className="self-end rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40" onClick={() => setSettings((current) => ({ ...current, groups: current.groups.filter((item) => item.id !== group.id) }))}>Quitar</button>
       </div>)}{!settings.groups.length && <p className="text-sm text-ink-mute dark:text-carbon-400">Puedes dejar los equipos vacíos y configurarlos más adelante.</p>}</div>
     </section>
+    <section className="panel p-5 sm:p-6">
+      <h3 className="font-semibold">Cuenta para depósitos de comisión</h3>
+      <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Estos datos se muestran al asesor antes de adjuntar el comprobante. Para cierres Team se usan para el pago a la oficina; el pago al Team Leader se coordina directamente con él.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {([ ["bank", "Banco", "Ej.: BNB"], ["account", "Número de cuenta", "Número de cuenta bancaria"], ["holder", "Titular", "Nombre del titular"], ["taxId", "NIT/CI", "Documento del titular"] ] as const).map(([key, label, placeholder]) => <label key={key}><span className="label">{label}</span><input className="input" maxLength={120} value={settings.commissionAccount?.[key] ?? ""} onChange={(event) => setSettings((current) => ({ ...current, commissionAccount: { bank: current.commissionAccount?.bank ?? "", account: current.commissionAccount?.account ?? "", holder: current.commissionAccount?.holder ?? "", taxId: current.commissionAccount?.taxId ?? "", [key]: event.target.value } }))} placeholder={placeholder} /></label>)}
+      </div>
+    </section>
     <div className="flex flex-wrap items-center gap-3"><button type="submit" className="btn">Guardar configuración</button>{state.ok && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{state.ok}</p>}{state.error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{state.error}</p>}</div>
   </form>;
 }
