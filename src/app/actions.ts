@@ -573,9 +573,6 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
     if (!isClosureSetupComplete(closureSettings)) return { error: "La administración aún no completó la configuración de categorías y comisiones de cierres." };
     const officeUsers = await listUsers();
     const advisorsInOffice = officeUsers.filter((user) => user.role === "asesor" && user.active);
-    if (advisorsInOffice.some((user) => !user.closureCategoryId || !closureSettings.categories.some((category) => category.id === user.closureCategoryId && category.active))) {
-      return { error: "La administración debe asignar una categoría activa a todos los asesores de la oficina antes de iniciar los cierres." };
-    }
     const registeringAdvisor = advisorsInOffice.find((user) => user.username === session.username);
     if (!registeringAdvisor?.closureCategoryId) return { error: "Tu cuenta aún no tiene una categoría de cierre activa asignada." };
     const parsed = z.object({

@@ -13,8 +13,8 @@ export default async function NewClosurePage() {
   const [users, settings] = await withSessionTenant(session, () => Promise.all([listUsers(), getClosureSettings()]));
   const activeAdvisors = users.filter((user) => user.role === "asesor" && user.active);
   const advisors = activeAdvisors.map((user) => ({ username: user.username, name: user.advisorProfile?.fullName ?? user.name }));
-  const setupReady = isClosureSetupComplete(settings) && activeAdvisors.every((user) => Boolean(user.closureCategoryId && settings.categories.some((category) => category.id === user.closureCategoryId && category.active)));
-  if (!setupReady) return <section className="panel max-w-3xl p-6"><h2 className="text-lg font-semibold">Configuración de oficina pendiente</h2><p className="mt-2 text-sm leading-6 text-ink-mute dark:text-carbon-400">La administración debe registrar las categorías y porcentajes, y asignar una categoría activa a cada asesor. Cuando complete estos pasos, podrás registrar cierres con el cálculo correspondiente.</p></section>;
+  const setupReady = isClosureSetupComplete(settings);
+  if (!setupReady) return <section className="panel max-w-3xl p-6"><h2 className="text-lg font-semibold">Configuración de oficina pendiente</h2><p className="mt-2 text-sm leading-6 text-ink-mute dark:text-carbon-400">La administración debe registrar las categorías y porcentajes de comisión. Después, asignarte una categoría activa para que puedas registrar cierres.</p></section>;
   const currentAdvisor = activeAdvisors.find((user) => user.username === session.username);
   const category = settings.categories.find((item) => item.id === currentAdvisor?.closureCategoryId && item.active);
   if (!currentAdvisor || !category) return <section className="panel max-w-3xl p-6"><h2 className="text-lg font-semibold">Tu asignación está pendiente</h2><p className="mt-2 text-sm leading-6 text-ink-mute dark:text-carbon-400">Administración aún debe asignarte una categoría activa para calcular tu cierre.</p></section>;
