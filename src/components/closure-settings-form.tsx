@@ -93,7 +93,7 @@ export function ClosureSettingsForm({ initial, advisors }: { initial: ClosureOff
       </div>
     </section>
 
-    <section className="panel overflow-hidden">
+    <section className="panel relative overflow-visible">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 p-5 dark:border-carbon-800">
         <div><h3 className="font-semibold">Equipos y Triple 21</h3><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Asigna aquí los integrantes y el Team Leader. Los asesores sin Team conservan el cálculo individual. Triple 21 se usa para clasificación y reportes.</p></div>
         <div className="flex flex-wrap gap-2"><button type="button" className="btn" disabled={settings.groups.filter((item) => item.type === "TEAM").length >= 4} onClick={() => setSettings((current) => ({ ...current, groups: [...current.groups, blankGroup("TEAM")] }))}>Agregar Team</button><button type="button" className="rounded-lg border border-gold-700 px-4 py-2.5 text-sm font-semibold text-gold-800 transition hover:bg-gold-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gold-400 dark:text-gold-300 dark:hover:bg-carbon-800" disabled={settings.groups.filter((item) => item.type === "TRIPLE_21").length >= 5} onClick={() => setSettings((current) => ({ ...current, groups: [...current.groups, blankGroup("TRIPLE_21")] }))}>Agregar Triple 21</button></div>
