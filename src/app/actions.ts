@@ -583,13 +583,21 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       closingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Indica una fecha válida."),
       captadorUsername: z.string().trim().min(2).max(100),
       colocadorUsername: z.string().trim().min(2).max(100),
+      captadorExternal: z.enum(["si", "no"]).transform((value) => value === "si"),
+      colocadorExternal: z.enum(["si", "no"]).transform((value) => value === "si"),
+      captadorExternalName: z.string().trim().max(120).optional().default(""),
+      captadorExternalOffice: z.string().trim().max(120).optional().default(""),
+      captadorExternalPhone: z.string().trim().max(40).optional().default(""),
+      colocadorExternalName: z.string().trim().max(120).optional().default(""),
+      colocadorExternalOffice: z.string().trim().max(120).optional().default(""),
+      colocadorExternalPhone: z.string().trim().max(40).optional().default(""),
       propertyAddress: z.string().trim().min(3, "Indica la dirección del inmueble.").max(240),
       propertyType: z.string().trim().max(100).optional(),
       propertyTitle: z.string().trim().max(160).optional(),
       propertyUrl: z.string().trim().url("La URL del inmueble no es válida.").max(500).optional().or(z.literal("")),
       transactionType: z.enum(["VENTA", "ALQUILER", "ANTICRÉTICO"]),
       transactionAmount: z.coerce.number().finite().positive("El monto debe ser mayor a cero."),
-      exchangeRate: z.coerce.number().finite().positive("El tipo de cambio debe ser mayor a cero."),
+      exchangeRate: z.preprocess((value) => value === "" || value === undefined ? "1" : value, z.coerce.number().finite().positive("El tipo de cambio debe ser mayor a cero.").max(1_000_000, "El tipo de cambio supera el límite permitido.")),
       ownerName: z.string().trim().min(2, "Indica el nombre del propietario.").max(120),
       ownerPhone: z.string().trim().min(5, "Indica el teléfono del propietario.").max(40),
       clientName: z.string().trim().min(2, "Indica el nombre del cliente.").max(120),
@@ -599,15 +607,17 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos del cierre." };
     if (!isRealISODate(parsed.data.closingDate)) return { error: "La fecha del cierre no es válida." };
     if (parsed.data.propertyUrl && !/^https:\/\//i.test(parsed.data.propertyUrl)) return { error: "La URL de la propiedad debe comenzar con https://." };
-    if (parsed.data.registrationRole === "CAPTADOR" && parsed.data.captadorUsername !== session.username) return { error: "Si declaras como captador, debes seleccionar tu propio usuario." };
-    if (parsed.data.registrationRole === "COLOCADOR" && parsed.data.colocadorUsername !== session.username) return { error: "Si declaras como colocador, debes seleccionar tu propio usuario." };
-    if (parsed.data.registrationRole === "AMBOS" && (parsed.data.captadorUsername !== session.username || parsed.data.colocadorUsername !== session.username)) return { error: "Si declaras ambos roles, debes figurar como captador y colocador." };
+    if (parsed.data.registrationRole === "CAPTADOR" && (parsed.data.captadorUsername !== session.username || parsed.data.captadorExternal)) return { error: "Si declaras como captador, debes figurar en ese rol con tu propio usuario." };
+    if (parsed.data.registrationRole === "COLOCADOR" && (parsed.data.colocadorUsername !== session.username || parsed.data.colocadorExternal)) return { error: "Si declaras como colocador, debes figurar en ese rol con tu propio usuario." };
+    if (parsed.data.registrationRole === "AMBOS" && (parsed.data.captadorUsername !== session.username || parsed.data.colocadorUsername !== session.username || parsed.data.captadorExternal || parsed.data.colocadorExternal)) return { error: "Si declaras ambos roles, debes figurar como captador y colocador." };
+    if (parsed.data.captadorExternal && (!parsed.data.captadorExternalName || !parsed.data.captadorExternalOffice || !parsed.data.captadorExternalPhone)) return { error: "Completa el nombre, oficina y teléfono del captador externo." };
+    if (parsed.data.colocadorExternal && (!parsed.data.colocadorExternalName || !parsed.data.colocadorExternalOffice || !parsed.data.colocadorExternalPhone)) return { error: "Completa el nombre, oficina y teléfono del colocador externo." };
     const closureId = crypto.randomUUID();
     const uploadedReceipts: { slot: "payment" | "office" | "team-leader"; evidence: Awaited<ReturnType<typeof saveClosureReceipt>> }[] = [];
     try {
-      const captador = advisorsInOffice.find((user) => user.username === parsed.data.captadorUsername);
-      const colocador = advisorsInOffice.find((user) => user.username === parsed.data.colocadorUsername);
-      if (!captador || !colocador) return { error: "Selecciona asesores activos de esta oficina." };
+      const captador = parsed.data.captadorExternal ? undefined : advisorsInOffice.find((user) => user.username === parsed.data.captadorUsername);
+      const colocador = parsed.data.colocadorExternal ? undefined : advisorsInOffice.find((user) => user.username === parsed.data.colocadorUsername);
+      if ((!captador && !parsed.data.captadorExternal) || (!colocador && !parsed.data.colocadorExternal)) return { error: "Selecciona asesores activos de esta oficina o completa los datos del asesor externo." };
       const property = await buscarPropiedadPorId(parsed.data.propertyId);
       if (!property) return { error: "No se pudo volver a verificar la publicación de C21. Busca nuevamente el ID e inténtalo otra vez." };
       const verifiedTransactionType = property.tipoOperacion ?? parsed.data.transactionType;
@@ -624,9 +634,9 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       const usesTeamCommission = Boolean(assignedTeam && assignedTeam.leaderUsername !== session.username);
       if (usesTeamCommission && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Los porcentajes de comisión Team de tu categoría aún no están configurados. Contacta a Administración." };
       const commission = calculateClosureCommission({
-        amount: parsed.data.transactionAmount,
+        amount: parsed.data.transactionAmount * parsed.data.exchangeRate,
         transactionType: verifiedTransactionType,
-        sameAdvisor: parsed.data.captadorUsername === parsed.data.colocadorUsername,
+        sameAdvisor: !parsed.data.captadorExternal && !parsed.data.colocadorExternal && parsed.data.captadorUsername === parsed.data.colocadorUsername,
         nationalPercent: closureSettings.nationalOfficePercent!,
         category,
         isTeam: usesTeamCommission,
@@ -654,8 +664,13 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
         uploadedReceipts.push({ slot, evidence });
         receiptData[slot] = evidence;
       }
+      const {
+        captadorExternalName, captadorExternalOffice, captadorExternalPhone,
+        colocadorExternalName, colocadorExternalOffice, colocadorExternalPhone,
+        ...declarationData
+      } = parsed.data;
       await createClosure({
-        ...parsed.data,
+        ...declarationData,
         propertyId: property.id,
         propertyAddress: property.direccion ?? "Dirección no publicada en C21",
         propertyType: property.tipoInmueble ?? "No especificado",
@@ -666,12 +681,14 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
         ...(receiptData.office ? { officeReceipt: receiptData.office } : {}),
         ...(receiptData["team-leader"] ? { teamLeaderReceipt: receiptData["team-leader"] } : {}),
         commissionAccountSnapshot: { bank: account.bank, account: account.account, holder: account.holder, taxId: account.taxId },
-        captadorName: captador.advisorProfile?.fullName ?? captador.name,
-        captadorOffice: office.name,
-        captadorPhone: captador.advisorProfile?.mobile,
-        colocadorName: colocador.advisorProfile?.fullName ?? colocador.name,
-        colocadorOffice: office.name,
-        colocadorPhone: colocador.advisorProfile?.mobile,
+        captadorName: parsed.data.captadorExternal ? captadorExternalName : captador!.advisorProfile?.fullName ?? captador!.name,
+        captadorOffice: parsed.data.captadorExternal ? captadorExternalOffice : office.name,
+        captadorPhone: parsed.data.captadorExternal ? captadorExternalPhone : captador!.advisorProfile?.mobile,
+        captadorExternal: parsed.data.captadorExternal,
+        colocadorName: parsed.data.colocadorExternal ? colocadorExternalName : colocador!.advisorProfile?.fullName ?? colocador!.name,
+        colocadorOffice: parsed.data.colocadorExternal ? colocadorExternalOffice : office.name,
+        colocadorPhone: parsed.data.colocadorExternal ? colocadorExternalPhone : colocador!.advisorProfile?.mobile,
+        colocadorExternal: parsed.data.colocadorExternal,
       }, officeId, session.username, session.name, {
         ...commission,
         categoryIdSnapshot: category.id,

@@ -24,10 +24,12 @@ export type Closure = {
   captadorName: string;
   captadorOffice?: string;
   captadorPhone?: string;
+  captadorExternal?: boolean;
   colocadorUsername: string;
   colocadorName: string;
   colocadorOffice?: string;
   colocadorPhone?: string;
+  colocadorExternal?: boolean;
   propertyAddress: string;
   propertyType?: string;
   propertyTitle?: string;
@@ -74,8 +76,8 @@ export type Closure = {
 };
 
 export type ClosureDeclarationInput = Pick<Closure,
-  | "propertyId" | "registrationRole" | "closingDate" | "captadorUsername" | "captadorName" | "captadorOffice" | "captadorPhone"
-  | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "propertyAddress" | "propertyType" | "propertyTitle" | "propertyUrl"
+  | "propertyId" | "registrationRole" | "closingDate" | "captadorUsername" | "captadorName" | "captadorOffice" | "captadorPhone" | "captadorExternal"
+  | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "colocadorExternal" | "propertyAddress" | "propertyType" | "propertyTitle" | "propertyUrl"
   | "transactionType" | "transactionAmount" | "exchangeRate" | "ownerName" | "ownerPhone" | "clientName" | "clientPhone" | "exclusive"
 > & Pick<Closure, "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt" | "commissionAccountSnapshot">;
 
