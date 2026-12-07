@@ -615,13 +615,17 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       if (registeringAdvisor.closureTeamId && !assignedTeam) return { error: "Tu Team está inactivo o no existe. Contacta a Administración." };
       const teamLeader = assignedTeam?.leaderUsername ? advisorsInOffice.find((user) => user.username === assignedTeam.leaderUsername) : undefined;
       if (assignedTeam && !teamLeader) return { error: "El Team asignado no tiene un Team Leader activo en esta oficina." };
+      // PropBot aplica el reparto Team solo a sus integrantes; el Team Leader
+      // conserva el reparto individual de su categoría.
+      const usesTeamCommission = Boolean(assignedTeam && assignedTeam.leaderUsername !== session.username);
+      if (usesTeamCommission && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Los porcentajes de comisión Team de tu categoría aún no están configurados. Contacta a Administración." };
       const commission = calculateClosureCommission({
         amount: parsed.data.transactionAmount,
         transactionType: parsed.data.transactionType,
         sameAdvisor: parsed.data.captadorUsername === parsed.data.colocadorUsername,
         nationalPercent: closureSettings.nationalOfficePercent!,
         category,
-        isTeam: Boolean(assignedTeam),
+        isTeam: usesTeamCommission,
       });
       await createClosure({
         ...parsed.data,
@@ -699,7 +703,8 @@ export async function assignClosureAdvisorAction(username: string, _: FormState,
     if (teamId) {
       const category = settings.categories.find((item) => item.id === categoryId && item.active);
       if (!category) return { error: "Asigna primero una categoría activa para habilitar un Team." };
-      if (category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Configura un porcentaje de oficina o Team Leader para esta categoría antes de asignar el Team." };
+      const team = settings.groups.find((item) => item.id === teamId && item.type === "TEAM" && item.active);
+      if (team?.leaderUsername !== username && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Configura un porcentaje de oficina o Team Leader para esta categoría antes de asignar integrantes al Team." };
     }
     await patchUser(username, { closureCategoryId: categoryId || undefined, closureTeamId: teamId || undefined, closureTriple21GroupId: triple21GroupId || undefined });
     revalidatePath("/cierres/asesores");
