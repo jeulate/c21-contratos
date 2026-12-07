@@ -1,11 +1,16 @@
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getOffice } from "@/lib/offices";
+import { withSessionTenant } from "@/lib/auth";
+import { getClosureSettings } from "@/lib/closure-settings";
+import { listUsers } from "@/lib/users";
+import { ClosureSettingsForm } from "@/components/closure-settings-form";
 
 export default async function ClosureSettingsPage() {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   if (session.platformAdmin || !session.officeId) redirect("/dashboard");
   const office = await getOffice(session.officeId);
   if (!office?.closuresEnabled) redirect("/dashboard");
-  return <section className="panel p-6 sm:p-8"><p className="text-xs font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">Etapa de configuración</p><h2 className="mt-2 text-xl font-semibold">Parámetros de cierres de {office.name}</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-ink-mute dark:text-carbon-400">Aquí se configurarán categorías de asesores, porcentajes de comisión, reparto entre oficina nacional y oficina local, y reglas de equipos. Estos parámetros se definirán antes de habilitar cálculos y verificaciones financieras.</p><div className="mt-6 grid gap-3 sm:grid-cols-3">{["Categorías y comisiones", "Reparto de oficina", "Equipos y porcentajes"].map((title) => <div key={title} className="rounded-xl border border-stone-200 p-4 text-sm font-medium dark:border-carbon-700">{title}<p className="mt-1 text-xs font-normal text-ink-mute dark:text-carbon-400">Pendiente de configuración</p></div>)}</div></section>;
+  const [settings, advisors] = await withSessionTenant(session, () => Promise.all([getClosureSettings(), listUsers()]));
+  return <div className="space-y-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">Configuración inicial</p><h2 className="mt-2 text-xl font-semibold">Parámetros de cierres · {office.name}</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-ink-mute dark:text-carbon-400">Registra categorías y porcentajes, define los equipos de la oficina y después asigna una categoría a cada asesor. El sistema bloqueará nuevas declaratorias hasta que la configuración esté completa.</p></div><ClosureSettingsForm initial={settings} advisors={advisors.filter((user) => user.role === "asesor" && user.active).map((user) => ({ username: user.username, name: user.advisorProfile?.fullName ?? user.name }))} /></div>;
 }

@@ -2,12 +2,15 @@ import { redirect } from "next/navigation";
 import { requireSession, withSessionTenant } from "@/lib/auth";
 import { getOffice } from "@/lib/offices";
 import { listUsers } from "@/lib/users";
+import { getClosureSettings } from "@/lib/closure-settings";
+import { ClosureAdvisorAssignments } from "@/components/closure-advisor-assignments";
 
 export default async function ClosureAdvisorsPage() {
-  const session = await requireSession(["admin"]);
+  const session = await requireSession(["admin", "administrativo"]);
   if (session.platformAdmin || !session.officeId) redirect("/dashboard");
   const office = await getOffice(session.officeId);
   if (!office?.closuresEnabled) redirect("/dashboard");
-  const advisors = await withSessionTenant(session, () => listUsers()).then((users) => users.filter((user) => user.role === "asesor" && user.advisorProfile));
-  return <section className="panel overflow-hidden"><div className="border-b border-stone-200 p-5 dark:border-carbon-800"><h2 className="font-semibold">Asesores de la oficina</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Perfiles disponibles para registrar captadores y colocadores en una declaratoria.</p></div><div className="divide-y divide-stone-100 dark:divide-carbon-800">{advisors.map((user) => <article key={user.username} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-medium">{user.advisorProfile?.fullName}</p><p className="text-xs text-ink-mute dark:text-carbon-400">@{user.username} · {user.advisorProfile?.email}</p></div><span className={`rounded-full px-2.5 py-1 text-xs ${user.active ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-stone-100 text-ink-mute dark:bg-carbon-800"}`}>{user.active ? "Activo" : "Inactivo"}</span></article>)}{!advisors.length && <p className="p-8 text-center text-sm text-ink-mute">No hay asesores con perfil registrado en esta oficina.</p>}</div></section>;
+  const [users, settings] = await withSessionTenant(session, () => Promise.all([listUsers(), getClosureSettings()]));
+  const advisors = users.filter((user) => user.role === "asesor").map((user) => ({ username: user.username, name: user.advisorProfile?.fullName ?? user.name, active: user.active, categoryId: user.closureCategoryId, teamId: user.closureTeamId, triple21GroupId: user.closureTriple21GroupId }));
+  return <div className="space-y-5"><div><p className="text-xs font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">Configuración de oficina</p><h2 className="mt-2 text-xl font-semibold">Asesores de {office.name}</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Las asignaciones de categoría, Team y Triple 21 se mantienen dentro de esta oficina.</p></div>{!settings.categories.some((category) => category.active) && <p role="status" className="rounded-xl border border-gold-200 bg-gold-50 p-4 text-sm text-gold-900 dark:border-gold-500/20 dark:bg-gold-500/10 dark:text-gold-100">Primero registra al menos una categoría en <a className="font-semibold underline" href="/cierres/configuracion">Configuración de cierres</a>.</p>}<ClosureAdvisorAssignments advisors={advisors} categories={settings.categories} groups={settings.groups} /></div>;
 }

@@ -26,6 +26,8 @@ import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
 import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
 import { createClosure, updateClosureStatus, type ClosureStatus } from "@/lib/closures";
+import { calculateClosureCommission } from "@/lib/closure-commission";
+import { getClosureSettings, isClosureSetupComplete, saveClosureSettings, type ClosureOfficeSettings } from "@/lib/closure-settings";
 import { buscarPropiedadPorId } from "@/lib/services/propiedades-c21";
 
 export type FormState = { error?: string; ok?: string; revision?: string };
@@ -567,6 +569,15 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
   const office = await getOffice(session.officeId);
   if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
   return withSessionTenant(session, async () => {
+    const closureSettings = await getClosureSettings();
+    if (!isClosureSetupComplete(closureSettings)) return { error: "La administración aún no completó la configuración de categorías y comisiones de cierres." };
+    const officeUsers = await listUsers();
+    const advisorsInOffice = officeUsers.filter((user) => user.role === "asesor" && user.active);
+    if (advisorsInOffice.some((user) => !user.closureCategoryId || !closureSettings.categories.some((category) => category.id === user.closureCategoryId && category.active))) {
+      return { error: "La administración debe asignar una categoría activa a todos los asesores de la oficina antes de iniciar los cierres." };
+    }
+    const registeringAdvisor = advisorsInOffice.find((user) => user.username === session.username);
+    if (!registeringAdvisor?.closureCategoryId) return { error: "Tu cuenta aún no tiene una categoría de cierre activa asignada." };
     const parsed = z.object({
       propertyId: z.string().trim().min(2, "Indica el ID del inmueble.").max(100),
       registrationRole: z.enum(["CAPTADOR", "COLOCADOR", "AMBOS"]),
@@ -593,22 +604,43 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
     if (parsed.data.registrationRole === "COLOCADOR" && parsed.data.colocadorUsername !== session.username) return { error: "Si declaras como colocador, debes seleccionar tu propio usuario." };
     if (parsed.data.registrationRole === "AMBOS" && (parsed.data.captadorUsername !== session.username || parsed.data.colocadorUsername !== session.username)) return { error: "Si declaras ambos roles, debes figurar como captador y colocador." };
     try {
-      const officeUsers = await listUsers();
-      const captador = officeUsers.find((user) => user.username === parsed.data.captadorUsername && user.role === "asesor" && user.active && user.advisorProfile);
-      const colocador = officeUsers.find((user) => user.username === parsed.data.colocadorUsername && user.role === "asesor" && user.active && user.advisorProfile);
-      if (!captador || !colocador) return { error: "Selecciona asesores activos de esta oficina con su perfil completo." };
+      const captador = advisorsInOffice.find((user) => user.username === parsed.data.captadorUsername);
+      const colocador = advisorsInOffice.find((user) => user.username === parsed.data.colocadorUsername);
+      if (!captador || !colocador) return { error: "Selecciona asesores activos de esta oficina." };
+      const category = closureSettings.categories.find((item) => item.id === registeringAdvisor.closureCategoryId && item.active);
+      if (!category) return { error: "Tu categoría de cierre está inactiva. Contacta a Administración." };
+      const assignedTeam = registeringAdvisor.closureTeamId
+        ? closureSettings.groups.find((group) => group.id === registeringAdvisor.closureTeamId && group.type === "TEAM" && group.active)
+        : undefined;
+      if (registeringAdvisor.closureTeamId && !assignedTeam) return { error: "Tu Team está inactivo o no existe. Contacta a Administración." };
+      const teamLeader = assignedTeam?.leaderUsername ? advisorsInOffice.find((user) => user.username === assignedTeam.leaderUsername) : undefined;
+      if (assignedTeam && !teamLeader) return { error: "El Team asignado no tiene un Team Leader activo en esta oficina." };
+      const commission = calculateClosureCommission({
+        amount: parsed.data.transactionAmount,
+        transactionType: parsed.data.transactionType,
+        sameAdvisor: parsed.data.captadorUsername === parsed.data.colocadorUsername,
+        nationalPercent: closureSettings.nationalOfficePercent!,
+        category,
+        isTeam: Boolean(assignedTeam),
+      });
       await createClosure({
         ...parsed.data,
         propertyTitle: parsed.data.propertyTitle || undefined,
         propertyType: parsed.data.propertyType || undefined,
         propertyUrl: parsed.data.propertyUrl || undefined,
-        captadorName: captador.advisorProfile!.fullName,
+        captadorName: captador.advisorProfile?.fullName ?? captador.name,
         captadorOffice: office.name,
-        captadorPhone: captador.advisorProfile!.mobile,
-        colocadorName: colocador.advisorProfile!.fullName,
+        captadorPhone: captador.advisorProfile?.mobile,
+        colocadorName: colocador.advisorProfile?.fullName ?? colocador.name,
         colocadorOffice: office.name,
-        colocadorPhone: colocador.advisorProfile!.mobile,
-      }, officeId, session.username, session.name);
+        colocadorPhone: colocador.advisorProfile?.mobile,
+      }, officeId, session.username, session.name, {
+        ...commission,
+        categoryIdSnapshot: category.id,
+        categoryNameSnapshot: category.name,
+        ...(assignedTeam ? { teamIdSnapshot: assignedTeam.id, teamNameSnapshot: assignedTeam.name } : {}),
+        ...(teamLeader ? { teamLeaderUsernameSnapshot: teamLeader.username, teamLeaderNameSnapshot: teamLeader.advisorProfile?.fullName ?? teamLeader.name } : {}),
+      });
       revalidatePath("/cierres");
       revalidatePath("/cierres/nueva");
       revalidatePath("/dashboard");
@@ -616,6 +648,63 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
     } catch (error) {
       return { error: error instanceof Error ? error.message : "No se pudo registrar el cierre." };
     }
+  });
+}
+
+export async function saveClosureOfficeSettingsAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  if (session.platformAdmin || !session.officeId) return { error: "La configuración de cierres se administra dentro de cada oficina." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  let raw: unknown;
+  try { raw = JSON.parse(String(fd.get("settings") ?? "")); } catch { return { error: "No se pudo leer la configuración enviada." }; }
+  const categorySchema = z.object({ id: z.string().min(1).max(80), name: z.string().trim().min(2).max(80), advisorPercent: z.coerce.number().min(0).max(100), teamOfficePercent: z.coerce.number().min(0).max(100), teamLeaderPercent: z.coerce.number().min(0).max(100), active: z.boolean() });
+  const groupSchema = z.object({ id: z.string().min(1).max(80), name: z.string().trim().min(2).max(80), type: z.enum(["TEAM", "TRIPLE_21"]), active: z.boolean(), leaderUsername: z.string().optional() });
+  const parsed = z.object({ nationalOfficePercent: z.coerce.number().min(0).max(100), categories: z.array(categorySchema).max(50), groups: z.array(groupSchema).max(20) }).safeParse(raw);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los valores de la configuración." };
+  if (parsed.data.categories.length === 0) return { error: "Registra al menos una categoría de asesor." };
+  if (parsed.data.categories.some((item) => item.teamOfficePercent + item.teamLeaderPercent > 100)) return { error: "La suma de oficina y Team Leader no puede superar 100 % en una categoría." };
+  const duplicateCategoryNames = parsed.data.categories.map((item) => item.name.trim().toLocaleLowerCase("es"));
+  const duplicateGroupNames = parsed.data.groups.map((item) => `${item.type}:${item.name.trim().toLocaleLowerCase("es")}`);
+  if (new Set(duplicateCategoryNames).size !== duplicateCategoryNames.length || new Set(duplicateGroupNames).size !== duplicateGroupNames.length) return { error: "No se permiten nombres repetidos en categorías o equipos del mismo tipo." };
+  if (new Set(parsed.data.categories.map((item) => item.id)).size !== parsed.data.categories.length || new Set(parsed.data.groups.map((item) => item.id)).size !== parsed.data.groups.length) return { error: "No se permiten identificadores repetidos." };
+  if (parsed.data.groups.filter((item) => item.type === "TEAM").length > 4 || parsed.data.groups.filter((item) => item.type === "TRIPLE_21").length > 5) return { error: "Se permiten hasta 4 Teams y 5 Equipos Triple 21." };
+  const officeUsers = await withSessionTenant(session, () => listUsers());
+  const activeAdvisors = officeUsers.filter((user) => user.role === "asesor" && user.active);
+  for (const group of parsed.data.groups.filter((item) => item.active && item.type === "TEAM")) {
+    if (!group.leaderUsername || !activeAdvisors.some((user) => user.username === group.leaderUsername)) return { error: `Asigna un Team Leader activo de esta oficina al equipo ${group.name}.` };
+  }
+  const saved = await withSessionTenant(session, () => saveClosureSettings(parsed.data as ClosureOfficeSettings, session.username));
+  revalidatePath("/cierres/configuracion");
+  revalidatePath("/cierres/asesores");
+  revalidatePath("/cierres/nueva");
+  return { ok: `Configuración guardada: ${saved.categories.length} categorías y ${saved.groups.length} equipos.` };
+}
+
+export async function assignClosureAdvisorAction(username: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  if (session.platformAdmin || !session.officeId) return { error: "Las asignaciones se administran dentro de cada oficina." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  return withSessionTenant(session, async () => {
+    const target = await getUser(username);
+    if (!target || target.role !== "asesor" || target.officeId !== session.officeId) return { error: "El usuario no es un asesor de esta oficina." };
+    const settings = await getClosureSettings();
+    const parsed = z.object({ categoryId: z.string(), teamId: z.string(), triple21GroupId: z.string() }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: "Revisa las asignaciones seleccionadas." };
+    const { categoryId, teamId, triple21GroupId } = parsed.data;
+    if (categoryId && !settings.categories.some((item) => item.id === categoryId && item.active)) return { error: "Selecciona una categoría activa." };
+    if (teamId && !settings.groups.some((item) => item.id === teamId && item.type === "TEAM" && item.active)) return { error: "Selecciona un Team activo." };
+    if (triple21GroupId && !settings.groups.some((item) => item.id === triple21GroupId && item.type === "TRIPLE_21" && item.active)) return { error: "Selecciona un Equipo Triple 21 activo." };
+    if (teamId) {
+      const category = settings.categories.find((item) => item.id === categoryId && item.active);
+      if (!category) return { error: "Asigna primero una categoría activa para habilitar un Team." };
+      if (category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Configura un porcentaje de oficina o Team Leader para esta categoría antes de asignar el Team." };
+    }
+    await patchUser(username, { closureCategoryId: categoryId || undefined, closureTeamId: teamId || undefined, closureTriple21GroupId: triple21GroupId || undefined });
+    revalidatePath("/cierres/asesores");
+    revalidatePath("/cierres/nueva");
+    return { ok: `Asignaciones de ${target.advisorProfile?.fullName ?? target.name} actualizadas.` };
   });
 }
 

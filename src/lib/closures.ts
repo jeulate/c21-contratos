@@ -34,6 +34,8 @@ export type Closure = {
   propertyUrl?: string;
   transactionType: ClosureType;
   transactionAmount: number;
+  commissionBasePercent?: number;
+  commissionBaseAmount?: number;
   commissionAmount: number;
   nationalOfficePercent: number;
   localOfficePercent: number;
@@ -142,7 +144,7 @@ export async function getClosure(id: string) {
   return record ? normalizeClosure(record) : null;
 }
 
-export async function createClosure(input: ClosureDeclarationInput, officeId: string, by: string, byName: string) {
+export async function createClosure(input: ClosureDeclarationInput, officeId: string, by: string, byName: string, commission: Pick<Closure, "commissionAmount" | "nationalOfficePercent" | "localOfficePercent" | "nationalOfficePayment" | "localOfficePayment" | "advisorCategoryPercent" | "advisorPayment" | "calculationType" | "categoryIdSnapshot" | "categoryNameSnapshot" | "teamIdSnapshot" | "teamNameSnapshot" | "teamLeaderUsernameSnapshot" | "teamLeaderNameSnapshot" | "teamOfficePercent" | "teamLeaderPercent" | "teamLeaderPayment" | "commissionBasePercent" | "commissionBaseAmount">) {
   const existing = await listClosures();
   const duplicate = existing.find((closure) => closure.propertyId === input.propertyId && closure.status !== "rechazado" && rolesOverlap(closure.registrationRole, input.registrationRole));
   if (duplicate) throw new Error(`Ya existe una declaratoria activa para el inmueble ${input.propertyId} con ese rol.`);
@@ -154,14 +156,7 @@ export async function createClosure(input: ClosureDeclarationInput, officeId: st
     ...input,
     id,
     officeId,
-    // Commission values are fixed after the office config stage; the advisor cannot supply them.
-    commissionAmount: 0,
-    nationalOfficePercent: 0,
-    localOfficePercent: 0,
-    nationalOfficePayment: 0,
-    localOfficePayment: 0,
-    advisorCategoryPercent: 0,
-    advisorPayment: 0,
+    ...commission,
     status: "pendiente_revision",
     registeredBy: by,
     registeredByName: byName,
