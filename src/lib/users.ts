@@ -15,6 +15,9 @@ export type User = {
   officeId?: string;
   platformAdmin?: boolean;
   advisorProfile?: AdvisorProfile;
+  closureCategoryId?: string;
+  closureTeamId?: string;
+  closureTriple21GroupId?: string;
   activeBeforeOfficeSuspension?: boolean;
 };
 
@@ -83,7 +86,7 @@ export async function createUser(input: { username: string; name: string; role: 
 
 export async function patchUser(
   username: string,
-  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId" | "activeBeforeOfficeSuspension">> & { password?: string },
+  patch: Partial<Pick<User, "active" | "role" | "advisorProfile" | "name" | "officeId" | "activeBeforeOfficeSuspension" | "closureCategoryId" | "closureTeamId" | "closureTriple21GroupId">> & { password?: string },
   options: { allowCrossOffice?: boolean } = {},
 ) {
   const u = await getUser(username);
