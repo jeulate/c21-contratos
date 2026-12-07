@@ -26,6 +26,7 @@ import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
 import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
 import { createClosure, updateClosureStatus, type ClosureStatus } from "@/lib/closures";
+import { buscarPropiedadPorId } from "@/lib/services/propiedades-c21";
 
 export type FormState = { error?: string; ok?: string; revision?: string };
 function isRealISODate(value: string) {
@@ -614,6 +615,18 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       return { error: error instanceof Error ? error.message : "No se pudo registrar el cierre." };
     }
   });
+}
+
+export async function lookupC21PropertyAction(id: string) {
+  const session = await requireSession(["asesor"]);
+  if (!session.officeId || session.platformAdmin) return { error: "No hay una oficina habilitada para registrar cierres." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  const propertyId = id.trim();
+  if (!/^\d{3,12}$/.test(propertyId)) return { error: "El ID debe contener entre 3 y 12 dígitos." };
+  const property = await buscarPropiedadPorId(propertyId);
+  if (!property) return { error: "No se encontró la propiedad o el portal no está disponible. Revisa el ID e inténtalo de nuevo." };
+  return { property };
 }
 
 export async function changeOfficeClosureStatus(id: string, status: ClosureStatus, notes: string) {

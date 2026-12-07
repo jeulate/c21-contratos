@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFormState } from "react-dom";
 import type { FormState } from "@/app/actions";
-import { submitClosureDeclaration } from "@/app/actions";
+import { lookupC21PropertyAction, submitClosureDeclaration } from "@/app/actions";
 
 type AdvisorOption = { username: string; name: string };
 type Data = Record<string, string>;
@@ -19,17 +19,42 @@ export function ClosureDeclarationChat({ advisors, currentUsername }: { advisors
   const [step, setStep] = useState(-1);
   const [data, setData] = useState<Data>({ captadorUsername: currentUsername, colocadorUsername: currentUsername, closingDate: new Date().toISOString().slice(0, 10), transactionType: "VENTA", registrationRole: "CAPTADOR", exchangeRate: "6.96", exclusive: "no" });
   const [state, action] = useFormState<FormState, FormData>(submitClosureDeclaration, {});
+  const [lookupState, setLookupState] = useState<{ loading: boolean; message?: string; error?: boolean }>({ loading: false });
   const current = steps[step];
   const setValue = (name: string, value: string) => setData((previous) => ({ ...previous, [name]: value }));
   const optionalFields = ["propertyTitle", "propertyUrl"];
   const canContinue = current?.fields.every((field) => optionalFields.includes(field.name) || Boolean(data[field.name]?.trim()));
+  const searchProperty = async () => {
+    setLookupState({ loading: true });
+    const result = await lookupC21PropertyAction(data.propertyId ?? "");
+    if (result.error || !result.property) {
+      setLookupState({ loading: false, error: true, message: result.error ?? "No se pudo consultar el inmueble." });
+      return;
+    }
+    setData((previous) => ({
+      ...previous,
+      propertyId: result.property.id,
+      propertyAddress: result.property.direccion ?? previous.propertyAddress ?? "",
+      propertyTitle: result.property.titulo,
+      propertyUrl: result.property.url,
+    }));
+    setLookupState({ loading: false, message: `Propiedad encontrada: ${result.property.titulo}` });
+  };
+  const renderField = (field: (typeof steps)[number]["fields"][number]) => {
+    const input = "type" in field && field.type === "select"
+      ? <select className="input" value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)}><option value="">Selecciona…</option>{field.options.map((option) => <option key={option} value={option}>{option === "si" ? "Sí" : option === "no" ? "No" : option}</option>)}</select>
+      : "type" in field && field.type === "advisor"
+        ? <select className="input" value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)}>{advisors.map((advisor) => <option key={advisor.username} value={advisor.username}>{advisor.name}</option>)}</select>
+        : <input className="input" type={"type" in field ? field.type : "text"} placeholder={"placeholder" in field ? field.placeholder : undefined} value={data[field.name] ?? ""} onChange={(event) => { setValue(field.name, event.target.value); if (field.name === "propertyId") setLookupState({ loading: false }); }} />;
+    return <label key={field.name} className="min-w-0"><span className="label">{field.label}</span>{field.name === "propertyId" ? <><div className="flex min-w-0 gap-2">{input}<button type="button" onClick={searchProperty} disabled={lookupState.loading || !/^\d{3,12}$/.test(data.propertyId ?? "")} className="btn-primary shrink-0 px-3">{lookupState.loading ? "Buscando…" : "Buscar"}</button></div><p className={`mt-1 text-xs ${lookupState.error ? "text-red-600 dark:text-red-300" : "text-ink-mute dark:text-carbon-400"}`} role={lookupState.error ? "alert" : "status"}>{lookupState.message ?? "Busca el ID en el portal de C21 para completar dirección, título y enlace."}</p></> : input}</label>;
+  };
 
   return <div className="mx-auto grid min-w-0 max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
     <section className="panel flex min-h-[620px] min-w-0 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-stone-200 p-4 dark:border-carbon-800"><span className="grid h-10 w-10 place-items-center rounded-full bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300">C21</span><div><h2 className="text-sm font-semibold">Declaratoria de cierre</h2><p className="text-xs text-ink-mute dark:text-carbon-400">Asistente de tu oficina</p></div><span className="ml-auto rounded-full bg-emerald-50 px-2 py-1 text-[10px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Borrador local</span></div>
       <div className="flex-1 space-y-5 overflow-y-auto bg-stone-50/70 p-4 sm:p-6 dark:bg-carbon-950/40">
         <div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-4 shadow-sm dark:bg-carbon-800"><p className="text-sm leading-6">Hola. Te guiaré para registrar el cierre. La declaratoria se enviará al administrador de tu oficina para su revisión.</p></div>
-        {step >= 0 && <><div className="ml-auto max-w-[90%] rounded-2xl rounded-tr-sm bg-gold-600 p-4 text-white shadow-sm"><p className="text-sm">Quiero declarar un cierre.</p></div><div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-4 shadow-sm dark:bg-carbon-800"><p className="text-sm font-semibold">{current?.title}</p><p className="mt-1 text-xs leading-5 text-ink-mute dark:text-carbon-400">{current?.text}</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{current?.fields.map((field) => <label key={field.name} className="min-w-0"><span className="label">{field.label}</span>{"type" in field && field.type === "select" ? <select className="input" value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)}><option value="">Selecciona…</option>{field.options.map((option) => <option key={option} value={option}>{option === "si" ? "Sí" : option === "no" ? "No" : option}</option>)}</select> : "type" in field && field.type === "advisor" ? <select className="input" value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)}>{advisors.map((advisor) => <option key={advisor.username} value={advisor.username}>{advisor.name}</option>)}</select> : <input className="input" type={"type" in field ? field.type : "text"} placeholder={"placeholder" in field ? field.placeholder : undefined} value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)} />}</label>)}</div><div className="mt-4 flex justify-between gap-2"><button type="button" onClick={() => setStep((value) => Math.max(0, value - 1))} className="btn-ghost">Atrás</button>{step < steps.length - 1 ? <button type="button" disabled={!canContinue} onClick={() => setStep((value) => value + 1)} className="btn-primary">Continuar</button> : <button type="button" onClick={() => setStep(steps.length)} className="btn-primary">Revisar declaratoria</button>}</div></div></>}
+        {step >= 0 && <><div className="ml-auto max-w-[90%] rounded-2xl rounded-tr-sm bg-gold-600 p-4 text-white shadow-sm"><p className="text-sm">Quiero declarar un cierre.</p></div><div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-white p-4 shadow-sm dark:bg-carbon-800"><p className="text-sm font-semibold">{current?.title}</p><p className="mt-1 text-xs leading-5 text-ink-mute dark:text-carbon-400">{current?.text}</p><div className="mt-4 grid gap-3 sm:grid-cols-2">{current?.fields.map(renderField)}</div><div className="mt-4 flex justify-between gap-2"><button type="button" onClick={() => setStep((value) => Math.max(0, value - 1))} className="btn-ghost">Atrás</button>{step < steps.length - 1 ? <button type="button" disabled={!canContinue} onClick={() => setStep((value) => value + 1)} className="btn-primary">Continuar</button> : <button type="button" onClick={() => setStep(steps.length)} className="btn-primary">Revisar declaratoria</button>}</div></div></>}
         {step === steps.length && <div className="max-w-[95%] rounded-2xl rounded-tl-sm bg-white p-4 shadow-sm dark:bg-carbon-800"><p className="text-sm font-semibold">Revisa tus datos antes de enviar</p><dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">{Object.entries(data).map(([name, value]) => <div key={name} className="rounded-lg bg-stone-50 p-2 dark:bg-carbon-900"><dt className="text-ink-mute dark:text-carbon-400">{name}</dt><dd className="mt-1 break-words font-medium">{name.toLowerCase().includes("username") ? advisors.find((advisor) => advisor.username === value)?.name ?? value : value}</dd></div>)}</dl><form action={action} className="mt-4 flex flex-wrap gap-2">{Object.entries(data).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}<button type="button" className="btn-ghost" onClick={() => setStep(steps.length - 1)}>Editar datos</button><button type="submit" className="btn-primary">Enviar a revisión</button></form>{state.error && <p role="alert" className="mt-3 text-sm text-red-600">{state.error}</p>}{state.ok && <p role="status" className="mt-3 text-sm text-emerald-700">{state.ok}</p>}</div>}
         {step === -1 && <button type="button" onClick={() => setStep(0)} className="rounded-2xl rounded-tl-sm bg-white p-4 text-left text-sm font-medium shadow-sm hover:ring-1 hover:ring-gold-300 dark:bg-carbon-800">Iniciar declaratoria <span aria-hidden="true">→</span></button>}
       </div>

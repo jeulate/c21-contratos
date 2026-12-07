@@ -22,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       { href: "/cierres/asesores", label: "Asesores", icon: "users" as const, group: "Gestión de cierres" },
       { href: "/cierres/configuracion", label: "Configuración", icon: "contracts" as const, group: "Gestión de cierres" },
     ] : []),
+    ...(session.role === "administrativo" && !session.platformAdmin && office?.closuresEnabled ? [{ href: "/cierres", label: "Cierres de oficina", icon: "closures" as const }] : []),
     ...(session.role === "asesor" && !session.platformAdmin && office?.closuresEnabled ? [{ href: "/cierres/nueva", label: "Declarar cierre", icon: "closures" as const }] : []),
   ];
   const profileUser = session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? await getUser(session.username) : null;
