@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useFormState } from "react-dom";
 import { changeOfficeClosureStatus, createOfficeClosure, type FormState } from "@/app/actions";
 import type { Closure, ClosureStatus } from "@/lib/closures";
@@ -13,7 +13,11 @@ const date = (value: string) => new Intl.DateTimeFormat("es-BO", { dateStyle: "m
 function NewClosureForm() {
   const [state, action] = useFormState<FormState, FormData>(createOfficeClosure, {});
   const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (state.revision) formRef.current?.reset(); }, [state.revision]);
+  useEffect(() => {
+    if (!state.revision) return;
+    formRef.current?.reset();
+    formRef.current?.closest("details")?.removeAttribute("open");
+  }, [state.revision]);
   return <form ref={formRef} action={action} className="panel grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
     <div className="sm:col-span-2 lg:col-span-3"><h2 className="text-sm font-semibold text-ink dark:text-white">Registrar cierre</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">El registro quedará pendiente de verificación dentro de esta oficina.</p></div>
     <div><label className="label" htmlFor="closure-date">Fecha del cierre</label><input id="closure-date" name="date" type="date" className="input" required /></div>
@@ -47,15 +51,46 @@ function ClosureStatusEditor({ closure }: { closure: Closure }) {
 }
 
 export function ClosureManagement({ closures }: { closures: Closure[] }) {
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ClosureStatus | "todas">("todas");
+  const [selectedId, setSelectedId] = useState(closures[0]?.id ?? "");
+  const visibleClosures = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase("es");
+    return closures.filter((closure) => {
+      const matchesStatus = statusFilter === "todas" || closure.status === statusFilter;
+      const searchable = [closure.transactionId, closure.propertyAddress, closure.clientName, closure.captador, closure.colocador ?? ""].join(" ").toLocaleLowerCase("es");
+      return matchesStatus && (!normalizedQuery || searchable.includes(normalizedQuery));
+    });
+  }, [closures, query, statusFilter]);
+  useEffect(() => {
+    if (!visibleClosures.some((closure) => closure.id === selectedId)) setSelectedId(visibleClosures[0]?.id ?? "");
+  }, [selectedId, visibleClosures]);
+  const selectedClosure = visibleClosures.find((closure) => closure.id === selectedId) ?? null;
   return <div className="space-y-5">
-    <header><h2 className="text-lg font-semibold text-ink dark:text-white">Gestión de cierres</h2><p className="mt-1 max-w-3xl text-sm text-ink-mute dark:text-carbon-400">Registra operaciones de tu oficina, consulta su estado y conserva el motivo de cada observación. Los datos de otras oficinas permanecen aislados.</p></header>
-    <NewClosureForm />
-    <section className="panel space-y-4 p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold text-ink dark:text-white">Cierres registrados</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{closures.length} registro{closures.length === 1 ? "" : "s"}</p></div></div>
-      {closures.length === 0 ? <div className="rounded-xl bg-stone-50 px-4 py-10 text-center text-sm text-ink-mute dark:bg-carbon-800 dark:text-carbon-400">Todavía no hay cierres registrados.</div> : closures.map((closure) => <article key={closure.id} className="rounded-xl border border-stone-200 p-4 dark:border-carbon-700">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-ink dark:text-white">{closure.transactionId} <span className="font-normal text-ink-mute dark:text-carbon-400">· {closure.type}</span></p><p className="mt-1 text-sm text-ink-soft dark:text-carbon-300">{closure.propertyAddress}</p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{date(closure.date)} · {closure.clientName} · Captador: {closure.captador}{closure.colocador ? ` · Colocador: ${closure.colocador}` : ""}</p></div><div className="text-right"><span className="rounded-full bg-gold-50 px-2.5 py-1 text-xs font-semibold text-gold-700 dark:bg-gold-500/10 dark:text-gold-300">{statusLabel[closure.status]}</span><p className="mt-2 font-semibold text-ink dark:text-white">{amount(closure.amount, closure.currency)}</p><p className="text-xs text-ink-mute dark:text-carbon-400">Comisión {closure.commissionPercent}%</p></div></div>
-        {closure.history.length > 0 && <details className="mt-3 text-xs text-ink-mute dark:text-carbon-400"><summary className="cursor-pointer font-medium">Historial de estados ({closure.history.length})</summary><ul className="mt-2 space-y-1 pl-4">{closure.history.map((entry, index) => <li key={`${entry.changedAt}-${index}`}>{statusLabel[entry.status]} · {entry.changedBy} · {new Intl.DateTimeFormat("es-BO", { dateStyle: "short", timeStyle: "short", timeZone: "America/La_Paz" }).format(new Date(entry.changedAt))}{entry.notes ? ` · ${entry.notes}` : ""}</li>)}</ul></details>}
-        <ClosureStatusEditor closure={closure} />
-      </article>)}
+    <header className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-ink dark:text-white">Gestión de cierres</h2><p className="mt-1 max-w-3xl text-sm text-ink-mute dark:text-carbon-400">Registra operaciones de tu oficina, consulta su estado y conserva el motivo de cada observación. Los datos de otras oficinas permanecen aislados.</p></div><details className="group"><summary className="btn list-none cursor-pointer">+ Registrar cierre</summary><div className="fixed inset-0 z-[80] overflow-y-auto bg-carbon-950/60 p-4 backdrop-blur-sm"><div className="mx-auto my-5 max-w-5xl"><div className="mb-3 flex justify-end"><button type="button" className="btn-ghost" onClick={(event) => { const details = event.currentTarget.closest("details"); details?.removeAttribute("open"); }}>Cerrar</button></div><NewClosureForm /></div></div></details></header>
+    <section className="panel grid min-h-[640px] overflow-hidden lg:grid-cols-[minmax(18rem,0.72fr)_minmax(0,1.7fr)]">
+      <aside className="flex min-h-0 flex-col border-b border-stone-200 dark:border-carbon-800 lg:border-b-0 lg:border-r">
+        <div className="border-b border-stone-100 p-4 dark:border-carbon-800"><div className="flex items-center justify-between"><h3 className="font-semibold text-ink dark:text-white">Cierres</h3><span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-ink-mute dark:bg-carbon-800 dark:text-carbon-400">{visibleClosures.length} / {closures.length}</span></div>
+          <label className="sr-only" htmlFor="closure-search">Buscar cierres</label><input id="closure-search" value={query} onChange={(event) => setQuery(event.target.value)} className="input mt-3" placeholder="Buscar operación, cliente, asesor…" />
+          <label className="sr-only" htmlFor="closure-filter-status">Filtrar por estado</label><select id="closure-filter-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as ClosureStatus | "todas")} className="input mt-2"><option value="todas">Todos los estados</option><option value="pendiente">Pendiente de verificación</option><option value="verificado">Verificado</option><option value="observado">Observado</option><option value="anulado">Anulado</option></select>
+        </div>
+        <div className="max-h-[520px] divide-y divide-stone-100 overflow-y-auto dark:divide-carbon-800 lg:max-h-none lg:flex-1">
+          {visibleClosures.length === 0 ? <p className="px-4 py-10 text-center text-sm text-ink-mute dark:text-carbon-400">{closures.length ? "No hay cierres que coincidan con la búsqueda." : "Todavía no hay cierres registrados."}</p> : visibleClosures.map((closure) => <button type="button" key={closure.id} onClick={() => setSelectedId(closure.id)} aria-current={closure.id === selectedId ? "true" : undefined} className={`block w-full border-l-2 px-4 py-4 text-left transition hover:bg-stone-50 dark:hover:bg-carbon-800 ${closure.id === selectedId ? "border-gold-600 bg-gold-50/60 dark:border-gold-400 dark:bg-carbon-800" : "border-transparent"}`}>
+            <div className="flex items-start justify-between gap-2"><span className="truncate text-sm font-semibold text-ink dark:text-white">{closure.transactionId}</span><time className="shrink-0 text-[11px] text-ink-mute dark:text-carbon-400">{date(closure.date)}</time></div>
+            <p className="mt-1 truncate text-xs text-ink-soft dark:text-carbon-300">{closure.clientName} · {closure.propertyAddress}</p><div className="mt-2 flex items-center justify-between gap-2"><span className="truncate text-xs text-ink-mute dark:text-carbon-400">{closure.type} · {closure.captador}</span><span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-ink-soft dark:bg-carbon-700 dark:text-carbon-300">{statusLabel[closure.status]}</span></div>
+          </button>)}
+        </div>
+      </aside>
+      <div className="min-w-0 p-4 sm:p-6">
+        {!selectedClosure ? <div className="grid h-full min-h-64 place-items-center text-center"><div><p className="font-medium text-ink dark:text-white">Selecciona un cierre</p><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">El detalle de la operación aparecerá aquí.</p></div></div> : <article>
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-5 dark:border-carbon-800"><div><p className="text-xs font-semibold uppercase tracking-wide text-ink-mute dark:text-carbon-400">Detalle del cierre</p><h3 className="mt-1 text-xl font-semibold text-ink dark:text-white">{selectedClosure.transactionId}</h3><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{date(selectedClosure.date)} · {selectedClosure.type}</p></div><span className="rounded-full bg-gold-50 px-3 py-1.5 text-xs font-semibold text-gold-700 dark:bg-gold-500/10 dark:text-gold-300">{statusLabel[selectedClosure.status]}</span></div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
+            ["Inmueble", selectedClosure.propertyAddress], ["Cliente / vendedor", selectedClosure.clientName], ["Teléfono", selectedClosure.clientPhone || "Sin dato"], ["Asesor captador", selectedClosure.captador], ["Asesor colocador", selectedClosure.colocador || "Sin asignar"], ["Monto", amount(selectedClosure.amount, selectedClosure.currency)], ["Comisión", `${selectedClosure.commissionPercent}%`], ["Tipo de cambio", selectedClosure.exchangeRate ? selectedClosure.exchangeRate.toString() : "Sin dato"], ["Exclusividad", selectedClosure.exclusivity || "Sin dato"],
+          ].map(([label, value]) => <div key={label} className="rounded-xl bg-stone-50 p-3 dark:bg-carbon-800"><p className="text-xs text-ink-mute dark:text-carbon-400">{label}</p><p className="mt-1 break-words text-sm font-medium text-ink dark:text-carbon-100">{value}</p></div>)}</div>
+          <div className="mt-6"><h4 className="text-sm font-semibold text-ink dark:text-white">Verificación del cierre</h4><ClosureStatusEditor key={selectedClosure.id} closure={selectedClosure} /></div>
+          <section className="mt-6 border-t border-stone-100 pt-5 dark:border-carbon-800"><h4 className="text-sm font-semibold text-ink dark:text-white">Actividad</h4><ol className="mt-3 space-y-3">{[...selectedClosure.history].reverse().map((entry, index) => <li key={`${entry.changedAt}-${index}`} className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold-600 dark:bg-gold-400" /><div><p className="text-sm font-medium text-ink dark:text-carbon-100">{statusLabel[entry.status]}</p><p className="mt-0.5 text-xs text-ink-mute dark:text-carbon-400">{entry.changedBy} · {new Intl.DateTimeFormat("es-BO", { dateStyle: "medium", timeStyle: "short", timeZone: "America/La_Paz" }).format(new Date(entry.changedAt))}</p>{entry.notes && <p className="mt-1 text-sm text-ink-soft dark:text-carbon-300">{entry.notes}</p>}</div></li>)}</ol></section>
+        </article>}
+      </div>
     </section>
   </div>;
 }
