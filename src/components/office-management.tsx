@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useFormState } from "react-dom";
-import { createOfficeAction, setOfficeClosuresEnabledAction, updateOfficeSubscriptionAction, type FormState } from "@/app/actions";
+import { createOfficeAction, renameOfficeAction, setOfficeClosuresEnabledAction, updateOfficeSubscriptionAction, type FormState } from "@/app/actions";
 import { SubmitButton } from "./submit-button";
 import type { Office } from "@/lib/offices";
 
@@ -14,6 +14,20 @@ function CreateOfficeForm() {
     <div><label className="label" htmlFor="office-expiry">Suscripción vigente hasta (opcional)</label><input id="office-expiry" name="subscriptionEndsOn" type="date" className="input" /></div>
     <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><SubmitButton>Crear oficina</SubmitButton>{state.error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{state.error}</p>}{state.ok && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{state.ok}</p>}</div>
   </form>;
+}
+
+function OfficeRenameForm({ office }: { office: Office }) {
+  const actionWithId = renameOfficeAction.bind(null, office.id);
+  const [state, action] = useFormState<FormState, FormData>(actionWithId, {});
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (state.ok) setEditing(false);
+  }, [state.ok]);
+  return <div className="rounded-xl border border-stone-200 px-4 py-3 dark:border-carbon-700">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-ink-mute dark:text-carbon-400">Nombre de la oficina</p><p className="mt-1 font-semibold text-ink dark:text-white">{office.name}</p></div>{!editing && <button type="button" className="btn-secondary px-3 py-1.5 text-xs" onClick={() => setEditing(true)}>Cambiar nombre</button>}</div>
+    {editing && <form action={action} className="mt-3 flex flex-wrap items-end gap-3"><label className="min-w-52 flex-1"><span className="label">Nuevo nombre</span><input name="name" className="input" defaultValue={office.name} minLength={3} maxLength={100} required autoFocus /></label><SubmitButton>Guardar nombre</SubmitButton><button type="button" className="btn-ghost px-3 py-2 text-sm" onClick={() => setEditing(false)}>Cancelar</button></form>}
+    {state.error && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-300">{state.error}</p>}{state.ok && <p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">{state.ok} Se actualizará automáticamente en las vistas de sus usuarios.</p>}
+  </div>;
 }
 
 function OfficeSubscriptionForm({ office }: { office: Office }) {
@@ -117,7 +131,7 @@ export function OfficeManagement({ offices }: { offices: Office[] }) {
     <CreateOfficeForm />
     <section className="panel space-y-4 p-5 sm:p-6">
       <div><h2 className="text-sm font-semibold text-ink dark:text-white">Oficinas registradas</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{offices.length} oficina{offices.length === 1 ? "" : "s"} · cada una con datos y almacenamiento separados</p></div>
-      {offices.map((office) => <div key={office.id} className="space-y-3"><OfficeSubscriptionForm office={office} /><OfficeClosuresAccess office={office} /></div>)}
+      {offices.map((office) => <div key={office.id} className="space-y-3"><OfficeRenameForm office={office} /><OfficeSubscriptionForm office={office} /><OfficeClosuresAccess office={office} /></div>)}
     </section>
   </div>;
 }

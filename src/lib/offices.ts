@@ -119,6 +119,20 @@ export async function updateOfficeSubscription(id: string, input: { status: Offi
   return next;
 }
 
+export async function renameOffice(id: string, inputName: string, by: string) {
+  const office = await getOffice(id);
+  if (!office) throw new Error("No se encontró la oficina.");
+  const name = inputName.trim().replace(/\s+/g, " ");
+  if (name.length < 3 || name.length > 100) throw new Error("El nombre de la oficina debe tener entre 3 y 100 caracteres.");
+  const existing = await listOffices();
+  if (existing.some((item) => item.id !== id && item.name.toLocaleLowerCase("es") === name.toLocaleLowerCase("es"))) {
+    throw new Error("Ya existe otra oficina con ese nombre.");
+  }
+  const next: Office = { ...office, name, updatedAt: new Date().toISOString(), updatedBy: by };
+  await redis.global.set(officeKey(id), next);
+  return next;
+}
+
 /** Feature flags belong to the platform tenant directory and are never user-editable. */
 export async function setOfficeClosuresEnabled(id: string, enabled: boolean, by: string) {
   const office = await getOffice(id);

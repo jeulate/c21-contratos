@@ -24,7 +24,7 @@ import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvi
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
-import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, listOffices, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
+import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, listOffices, renameOffice, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
 import { runWithTenantContext } from "@/lib/redis";
 import { createClosure, getClosure, markClosureReviewNotificationAsRead, resubmitObservedClosure as saveObservedClosureCorrection, updateClosureStatus, type Closure, type ClosureEvidence, type ClosureStatus } from "@/lib/closures";
 import { calculateClosureCommission } from "@/lib/closure-commission";
@@ -538,6 +538,25 @@ export async function createOfficeAction(_: FormState, fd: FormData): Promise<Fo
     return { ok: `Se creó ${office.name} y su carpeta privada en Bunny Storage.` };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo crear la oficina." };
+  }
+}
+
+export async function renameOfficeAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requirePlatformAdmin();
+  const parsed = z.object({ name: z.string().trim().min(3, "El nombre debe tener al menos 3 caracteres.").max(100, "El nombre no puede superar 100 caracteres.") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa el nombre de la oficina." };
+  try {
+    const office = await renameOffice(id, parsed.data.name, session.username);
+    revalidatePath("/empresas");
+    revalidatePath("/usuarios");
+    revalidatePath("/dashboard");
+    revalidatePath("/contratos");
+    revalidatePath("/cierres");
+    revalidatePath("/", "layout");
+    return { ok: `El nombre de la oficina se actualizó a ${office.name}.` };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo cambiar el nombre de la oficina." };
   }
 }
 

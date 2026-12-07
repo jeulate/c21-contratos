@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession, withSessionTenant } from "@/lib/auth";
 import { getClosure } from "@/lib/closures";
 import { readClosureReceipt } from "@/lib/contract-evidence";
-import { listOffices } from "@/lib/offices";
+import { getOffice, listOffices } from "@/lib/offices";
 import { runWithTenantContext } from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
@@ -15,13 +15,17 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!["payment", "office", "team-leader"].includes(rawSlot)) return new NextResponse("Comprobante no encontrado", { status: 404 });
   const closure = session.platformAdmin
     ? await (async () => {
-        for (const office of await listOffices()) {
+        for (const office of (await listOffices()).filter((item) => item.closuresEnabled)) {
           const found = await runWithTenantContext(office.id, () => getClosure(id));
           if (found) return found;
         }
         return null;
       })()
-    : await withSessionTenant(session, () => getClosure(id));
+    : await (async () => {
+        const office = await getOffice(session.officeId!);
+        if (!office?.closuresEnabled) return null;
+        return withSessionTenant(session, () => getClosure(id));
+      })();
   if (!closure || (!session.platformAdmin && closure.officeId !== session.officeId) || (session.role === "asesor" && closure.registeredBy !== session.username)) return new NextResponse("Comprobante no encontrado", { status: 404 });
     const slot = rawSlot as "payment" | "office" | "team-leader";
     const evidence = slot === "payment" ? closure.paymentReceipt : slot === "office" ? closure.officeReceipt : closure.teamLeaderReceipt;
