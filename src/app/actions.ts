@@ -574,6 +574,7 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       captadorUsername: z.string().trim().min(2).max(100),
       colocadorUsername: z.string().trim().min(2).max(100),
       propertyAddress: z.string().trim().min(3, "Indica la dirección del inmueble.").max(240),
+      propertyType: z.string().trim().max(100).optional(),
       propertyTitle: z.string().trim().max(160).optional(),
       propertyUrl: z.string().trim().url("La URL del inmueble no es válida.").max(500).optional().or(z.literal("")),
       transactionType: z.enum(["VENTA", "ALQUILER", "ANTICRÉTICO"]),
@@ -599,6 +600,7 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       await createClosure({
         ...parsed.data,
         propertyTitle: parsed.data.propertyTitle || undefined,
+        propertyType: parsed.data.propertyType || undefined,
         propertyUrl: parsed.data.propertyUrl || undefined,
         captadorName: captador.advisorProfile!.fullName,
         captadorOffice: office.name,

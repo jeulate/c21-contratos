@@ -3,6 +3,8 @@ export interface PropiedadC21 {
   url: string;
   titulo: string;
   direccion?: string;
+  tipoInmueble?: string;
+  tipoOperacion?: "VENTA" | "ALQUILER" | "ANTICRÉTICO";
 }
 
 function decodeHtml(value: string) {
@@ -24,6 +26,14 @@ function extraerMetaContent(html: string, nombre: string): string | undefined {
     const content = /\bcontent=["']([^"']*)["']/i.exec(tag)?.[1];
     if (content) return decodeHtml(content);
   }
+  return undefined;
+}
+
+function normalizarTipoOperacion(value?: string): PropiedadC21["tipoOperacion"] {
+  const normalized = value?.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (normalized === "venta") return "VENTA";
+  if (normalized === "alquiler" || normalized === "renta") return "ALQUILER";
+  if (normalized === "anticretico" || normalized === "anticresis") return "ANTICRÉTICO";
   return undefined;
 }
 
@@ -55,12 +65,16 @@ export async function buscarPropiedadPorId(id: string): Promise<PropiedadC21 | n
     const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
     const titulo = decodeHtml((title ?? `Propiedad ID ${id}`).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "));
     const direccion = extraerMetaContent(html, "direccion") ?? extraerMetaContent(html, "og:street-address");
+    const tipoInmueble = extraerMetaContent(html, "tipoInmueble") ?? extraerMetaContent(html, "tipo");
+    const tipoOperacion = normalizarTipoOperacion(extraerMetaContent(html, "tipoOperacion"));
 
     return {
       id,
       url: res.url,
       titulo,
       ...(direccion ? { direccion } : {}),
+      ...(tipoInmueble ? { tipoInmueble } : {}),
+      ...(tipoOperacion ? { tipoOperacion } : {}),
     };
   } catch {
     return null;

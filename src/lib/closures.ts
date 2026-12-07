@@ -29,6 +29,7 @@ export type Closure = {
   colocadorOffice?: string;
   colocadorPhone?: string;
   propertyAddress: string;
+  propertyType?: string;
   propertyTitle?: string;
   propertyUrl?: string;
   transactionType: ClosureType;
@@ -71,7 +72,7 @@ export type Closure = {
 
 export type ClosureDeclarationInput = Pick<Closure,
   | "propertyId" | "registrationRole" | "closingDate" | "captadorUsername" | "captadorName" | "captadorOffice" | "captadorPhone"
-  | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "propertyAddress" | "propertyTitle" | "propertyUrl"
+  | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "propertyAddress" | "propertyType" | "propertyTitle" | "propertyUrl"
   | "transactionType" | "transactionAmount" | "exchangeRate" | "ownerName" | "ownerPhone" | "clientName" | "clientPhone" | "exclusive"
 >;
 

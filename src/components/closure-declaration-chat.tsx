@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useFormState } from "react-dom";
 import type { FormState } from "@/app/actions";
 import { lookupC21PropertyAction, submitClosureDeclaration } from "@/app/actions";
+import { CorporateSelect, type CorporateSelectOption } from "@/components/corporate-select";
 
 type AdvisorOption = { username: string; name: string };
 type Data = Record<string, string>;
 const steps = [
-  { title: "Identifiquemos el inmueble", text: "Comparte el identificador, la dirección y el enlace de publicación si está disponible.", fields: [{ name: "propertyId", label: "ID del inmueble", placeholder: "Ej.: C21-104" }, { name: "propertyAddress", label: "Dirección", placeholder: "Calle, zona y referencia" }, { name: "propertyTitle", label: "Título del inmueble (opcional)", placeholder: "Casa en zona norte" }, { name: "propertyUrl", label: "Enlace de publicación (opcional)", placeholder: "https://…" }] },
-  { title: "¿Cómo se registró la operación?", text: "Indica la fecha, el tipo de transacción y el rol de registro.", fields: [{ name: "closingDate", label: "Fecha del cierre", type: "date" }, { name: "transactionType", label: "Tipo de transacción", type: "select", options: ["VENTA", "ALQUILER", "ANTICRÉTICO"] }, { name: "registrationRole", label: "Tu rol", type: "select", options: ["CAPTADOR", "COLOCADOR", "AMBOS"] }] },
+  { title: "Identifiquemos el inmueble", text: "Comparte el identificador. Buscaremos los datos publicados en C21 y completaremos el formulario.", fields: [{ name: "propertyId", label: "ID del inmueble", placeholder: "Ej.: 132404" }, { name: "propertyType", label: "Tipo de inmueble", placeholder: "Se completa al buscar el ID" }, { name: "propertyAddress", label: "Dirección", placeholder: "Calle, zona y referencia" }, { name: "propertyTitle", label: "Título del inmueble (opcional)", placeholder: "Casa en zona norte" }, { name: "propertyUrl", label: "Enlace de publicación (opcional)", placeholder: "https://…" }] },
+  { title: "¿Cómo se registró la operación?", text: "La operación se completa desde la publicación de C21. Puedes corregirla si el registro no coincide.", fields: [{ name: "closingDate", label: "Fecha del cierre", type: "date" }, { name: "transactionType", label: "Tipo de transacción", type: "select", options: ["VENTA", "ALQUILER", "ANTICRÉTICO"] }, { name: "registrationRole", label: "Tu rol", type: "select", options: ["CAPTADOR", "COLOCADOR", "AMBOS"] }] },
   { title: "Asesores participantes", text: "Selecciona a las personas que participaron en la captación y colocación.", fields: [{ name: "captadorUsername", label: "Asesor captador", type: "advisor" }, { name: "colocadorUsername", label: "Asesor colocador", type: "advisor" }] },
   { title: "Datos de la transacción", text: "Registra el monto y el tipo de cambio usado para esta operación.", fields: [{ name: "transactionAmount", label: "Monto de la transacción", type: "number", placeholder: "0.00" }, { name: "exchangeRate", label: "Tipo de cambio", type: "number", placeholder: "Ej.: 6.96" }, { name: "exclusive", label: "¿La operación fue exclusiva?", type: "select", options: ["si", "no"] }] },
   { title: "Propietario y cliente", text: "Añade los nombres y teléfonos para completar la declaratoria.", fields: [{ name: "ownerName", label: "Nombre del propietario", placeholder: "Nombre completo" }, { name: "ownerPhone", label: "Teléfono del propietario", type: "tel", placeholder: "+591 …" }, { name: "clientName", label: "Nombre del cliente", placeholder: "Nombre completo" }, { name: "clientPhone", label: "Teléfono del cliente", type: "tel", placeholder: "+591 …" }] },
@@ -22,7 +23,7 @@ export function ClosureDeclarationChat({ advisors, currentUsername }: { advisors
   const [lookupState, setLookupState] = useState<{ loading: boolean; message?: string; error?: boolean }>({ loading: false });
   const current = steps[step];
   const setValue = (name: string, value: string) => setData((previous) => ({ ...previous, [name]: value }));
-  const optionalFields = ["propertyTitle", "propertyUrl"];
+  const optionalFields = ["propertyType", "propertyTitle", "propertyUrl"];
   const canContinue = current?.fields.every((field) => optionalFields.includes(field.name) || Boolean(data[field.name]?.trim()));
   const searchProperty = async () => {
     setLookupState({ loading: true });
@@ -35,18 +36,23 @@ export function ClosureDeclarationChat({ advisors, currentUsername }: { advisors
       ...previous,
       propertyId: result.property.id,
       propertyAddress: result.property.direccion ?? previous.propertyAddress ?? "",
+      propertyType: result.property.tipoInmueble ?? previous.propertyType ?? "",
       propertyTitle: result.property.titulo,
       propertyUrl: result.property.url,
+      ...(result.property.tipoOperacion ? { transactionType: result.property.tipoOperacion } : {}),
     }));
-    setLookupState({ loading: false, message: `Propiedad encontrada: ${result.property.titulo}` });
+    setLookupState({ loading: false, message: `Propiedad encontrada: ${result.property.titulo}${result.property.tipoInmueble ? ` · ${result.property.tipoInmueble}` : ""}${result.property.tipoOperacion ? ` · ${result.property.tipoOperacion}` : ""}` });
   };
   const renderField = (field: (typeof steps)[number]["fields"][number]) => {
-    const input = "type" in field && field.type === "select"
-      ? <select className="input" value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)}><option value="">Selecciona…</option>{field.options.map((option) => <option key={option} value={option}>{option === "si" ? "Sí" : option === "no" ? "No" : option}</option>)}</select>
+    const selectOptions: CorporateSelectOption[] = "type" in field && field.type === "select"
+      ? field.options.map((option) => ({ value: option, label: option === "si" ? "Sí" : option === "no" ? "No" : option }))
       : "type" in field && field.type === "advisor"
-        ? <select className="input" value={data[field.name] ?? ""} onChange={(event) => setValue(field.name, event.target.value)}>{advisors.map((advisor) => <option key={advisor.username} value={advisor.username}>{advisor.name}</option>)}</select>
-        : <input className="input" type={"type" in field ? field.type : "text"} placeholder={"placeholder" in field ? field.placeholder : undefined} value={data[field.name] ?? ""} onChange={(event) => { setValue(field.name, event.target.value); if (field.name === "propertyId") setLookupState({ loading: false }); }} />;
-    return <label key={field.name} className="min-w-0"><span className="label">{field.label}</span>{field.name === "propertyId" ? <><div className="flex min-w-0 gap-2">{input}<button type="button" onClick={searchProperty} disabled={lookupState.loading || !/^\d{3,12}$/.test(data.propertyId ?? "")} className="btn-primary shrink-0 px-3">{lookupState.loading ? "Buscando…" : "Buscar"}</button></div><p className={`mt-1 text-xs ${lookupState.error ? "text-red-600 dark:text-red-300" : "text-ink-mute dark:text-carbon-400"}`} role={lookupState.error ? "alert" : "status"}>{lookupState.message ?? "Busca el ID en el portal de C21 para completar dirección, título y enlace."}</p></> : input}</label>;
+        ? advisors.map((advisor) => ({ value: advisor.username, label: advisor.name }))
+        : [];
+    const input = "type" in field && (field.type === "select" || field.type === "advisor")
+      ? <CorporateSelect id={`closure-${field.name}`} options={selectOptions} value={data[field.name] ?? ""} placeholder="Selecciona…" searchable={field.type === "advisor"} searchPlaceholder="Buscar asesor…" onValueChange={(value) => setValue(field.name, value)} />
+      : <input className="input" type={"type" in field ? field.type : "text"} placeholder={"placeholder" in field ? field.placeholder : undefined} value={data[field.name] ?? ""} onChange={(event) => { setValue(field.name, event.target.value); if (field.name === "propertyId") setLookupState({ loading: false }); }} />;
+    return <label key={field.name} className="min-w-0"><span className="label">{field.label}</span>{field.name === "propertyId" ? <><div className="flex min-w-0 gap-2">{input}<button type="button" onClick={searchProperty} disabled={lookupState.loading || !/^\d{3,12}$/.test(data.propertyId ?? "")} className="btn-primary shrink-0 px-3">{lookupState.loading ? "Buscando…" : "Buscar"}</button></div><p className={`mt-1 text-xs ${lookupState.error ? "text-red-600 dark:text-red-300" : "text-ink-mute dark:text-carbon-400"}`} role={lookupState.error ? "alert" : "status"}>{lookupState.message ?? "Busca el ID en el portal de C21 para completar inmueble, operación, dirección, título y enlace."}</p></> : input}</label>;
   };
 
   return <div className="mx-auto grid min-w-0 max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
