@@ -122,17 +122,26 @@ export function isEvidenceIdentifier(value: string) {
   return /^[a-f0-9-]{36}$/i.test(value);
 }
 
-function closureReceiptPath(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, mimeType: string) {
+function closureReceiptPath(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, mimeType: string, revision?: string) {
   const advisor = username.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-  if (!safeSegment(officeId) || !safeSegment(advisor) || !isEvidenceIdentifier(closureId) || !closureReceiptSlots.includes(slot)) throw new Error("Identificador de comprobante inválido.");
+  if (!safeSegment(officeId) || !safeSegment(advisor) || !isEvidenceIdentifier(closureId) || !closureReceiptSlots.includes(slot) || (revision && !isEvidenceIdentifier(revision))) throw new Error("Identificador de comprobante inválido.");
   const extension = mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : mimeType === "image/jpeg" ? "jpg" : "";
   if (!extension) throw new Error("El formato del comprobante no es válido.");
-  return { key: `cierres/${officeId}/${advisor}/${closureId}/${slot}.${extension}`, advisor, extension };
+  return { key: `cierres/${officeId}/${advisor}/${closureId}/${slot}${revision ? `-${revision}` : ""}.${extension}`, advisor, extension };
 }
 
-export async function saveClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, fileName: string, mimeType: string, bytes: Buffer): Promise<ClosureEvidence> {
+function closureReceiptEvidencePath(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, evidence: ClosureEvidence) {
+  const { key: canonical, extension } = closureReceiptPath(officeId, username, closureId, slot, evidence.mimeType);
+  if (evidence.storageKey === canonical) return canonical;
+  const directory = canonical.slice(0, canonical.lastIndexOf("/") + 1);
+  const filename = evidence.storageKey.startsWith(directory) ? evidence.storageKey.slice(directory.length) : "";
+  if (!new RegExp(`^${slot}-[a-f0-9-]{36}\\.${extension}$`, "i").test(filename)) throw new Error("La ruta del comprobante no coincide con el cierre.");
+  return evidence.storageKey;
+}
+
+export async function saveClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, fileName: string, mimeType: string, bytes: Buffer, revision?: string): Promise<ClosureEvidence> {
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES) throw new Error("El comprobante debe pesar como máximo 1 MB.");
-  const { key } = closureReceiptPath(officeId, username, closureId, slot, mimeType);
+  const { key } = closureReceiptPath(officeId, username, closureId, slot, mimeType, revision);
   if (storageMode() === "bunny") await bunnyPut(key, bytes);
   else {
     const localPath = path.join(evidenceRoot(), ...key.split("/"));
@@ -150,14 +159,13 @@ export async function saveClosureReceipt(officeId: string, username: string, clo
 }
 
 export async function deleteClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, evidence: ClosureEvidence) {
-  const { key } = closureReceiptPath(officeId, username, closureId, slot, evidence.mimeType);
+  const key = closureReceiptEvidencePath(officeId, username, closureId, slot, evidence);
   if (storageMode() === "bunny") await bunnyDelete(key, true);
   else await rm(path.join(evidenceRoot(), ...key.split("/")), { force: true });
 }
 
 export async function readClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, evidence: ClosureEvidence) {
-  const { key } = closureReceiptPath(officeId, username, closureId, slot, evidence.mimeType);
-  if (evidence.storageKey !== key) throw new Error("La ruta del comprobante no coincide con el cierre.");
+  const key = closureReceiptEvidencePath(officeId, username, closureId, slot, evidence);
   if (storageMode() === "bunny") return bunnyRead(key);
   return readFile(path.join(evidenceRoot(), ...key.split("/")));
 }

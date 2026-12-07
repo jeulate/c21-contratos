@@ -1,6 +1,6 @@
 import { redis } from "./redis";
 
-export type ClosureStatus = "pendiente_revision" | "verificado" | "rechazado";
+export type ClosureStatus = "pendiente_revision" | "observado" | "verificado" | "rechazado";
 export type ClosureType = "VENTA" | "ALQUILER" | "ANTICRÉTICO";
 export type ClosureRegistrationRole = "CAPTADOR" | "COLOCADOR" | "AMBOS";
 export type ClosureCalculationType = "INDIVIDUAL" | "TEAM";
@@ -103,7 +103,7 @@ function normalizeClosure(record: Closure): Closure {
     notes?: string; createdBy?: string; updatedBy?: string;
   };
   if (legacy.propertyId && legacy.transactionType) return record;
-  const status: ClosureStatus = legacy.status === "verificado" ? "verificado" : legacy.status === "rechazado" ? "rechazado" : "pendiente_revision";
+  const status: ClosureStatus = legacy.status === "verificado" ? "verificado" : legacy.status === "observado" ? "observado" : legacy.status === "rechazado" ? "rechazado" : "pendiente_revision";
   const changedAt = legacy.createdAt ?? new Date().toISOString();
   return {
     ...legacy,
@@ -137,7 +137,7 @@ function normalizeClosure(record: Closure): Closure {
     createdAt: changedAt,
     createdAtBolivia: legacy.createdAtBolivia ?? changedAt,
     updatedAt: legacy.updatedAt ?? changedAt,
-    history: (legacy.history ?? []).map((entry) => ({ ...entry, status: entry.status === "verificado" ? "verificado" : entry.status === "pendiente" || entry.status === "pendiente_revision" ? "pendiente_revision" : "rechazado" })),
+    history: (legacy.history ?? []).map((entry) => ({ ...entry, status: entry.status === "verificado" ? "verificado" : entry.status === "observado" ? "observado" : entry.status === "pendiente" || entry.status === "pendiente_revision" ? "pendiente_revision" : "rechazado" })),
   };
 }
 
@@ -181,20 +181,41 @@ export function hasRequiredClosureReceipts(closure: Pick<Closure, "calculationTy
 export async function updateClosureStatus(id: string, status: ClosureStatus, notes: string | undefined, by: string) {
   const current = await getClosure(id);
   if (!current) throw new Error("No se encontró la declaratoria de cierre.");
+  if (!["pendiente_revision", "observado"].includes(current.status) || !["observado", "verificado"].includes(status)) {
+    throw new Error("Este cierre ya no admite cambios de estado.");
+  }
   if (status === "verificado" && !hasRequiredClosureReceipts(current)) {
     throw new Error(current.calculationType === "TEAM"
       ? "No se puede verificar un cierre Team: faltan los comprobantes de oficina o Team Leader."
       : "No se puede verificar el cierre: falta el comprobante de pago.");
   }
-  if (status === "rechazado" && !notes?.trim()) throw new Error("Debes indicar el motivo del rechazo.");
+  if (status === "observado" && !notes?.trim()) throw new Error("Debes indicar la observación para el asesor.");
   const now = new Date().toISOString();
   const cleanNotes = notes?.trim() || undefined;
   const next: Closure = {
     ...current,
     status,
-    rejectionReason: status === "rechazado" ? cleanNotes : undefined,
+    rejectionReason: status === "observado" ? cleanNotes : undefined,
     updatedAt: now,
     history: [...current.history, { status, ...(cleanNotes ? { notes: cleanNotes } : {}), changedAt: now, changedBy: by }],
+  };
+  await redis.set(recordKey(id), next);
+  return next;
+}
+
+export async function resubmitObservedClosure(id: string, by: string, changes: Pick<Closure, "closingDate" | "transactionAmount" | "exchangeRate" | "ownerName" | "ownerPhone" | "clientName" | "clientPhone" | "exclusive"> & Partial<Pick<Closure, "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt">>, commission: Pick<Closure, "commissionAmount" | "nationalOfficePercent" | "localOfficePercent" | "nationalOfficePayment" | "localOfficePayment" | "advisorCategoryPercent" | "advisorPayment" | "calculationType" | "teamOfficePercent" | "teamLeaderPercent" | "teamLeaderPayment" | "commissionBasePercent" | "commissionBaseAmount">) {
+  const current = await getClosure(id);
+  if (!current || current.registeredBy !== by) throw new Error("No se encontró el cierre observado de tu cuenta.");
+  if (current.status !== "observado") throw new Error("Solo puedes corregir cierres que estén observados.");
+  const now = new Date().toISOString();
+  const next: Closure = {
+    ...current,
+    ...changes,
+    ...commission,
+    status: "pendiente_revision",
+    rejectionReason: undefined,
+    updatedAt: now,
+    history: [...current.history, { status: "pendiente_revision", notes: "El asesor actualizó los datos y reenvió el cierre.", changedAt: now, changedBy: by }],
   };
   await redis.set(recordKey(id), next);
   return next;
