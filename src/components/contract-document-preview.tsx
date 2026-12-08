@@ -351,15 +351,21 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
       if (htmlDocument) {
         for (const image of Array.from(pdfRoot.querySelectorAll<HTMLImageElement>(".c21-print-header img"))) {
           if (!image.complete || image.naturalWidth === 0 || image.naturalHeight === 0) continue;
+          const side = image.classList.contains("c21-print-header__right") ? "right" : "left";
+          const maxLogoWidth = side === "right" ? 150 : 360;
+          const maxLogoHeight = 120;
+          const resizeFactor = Math.min(1, maxLogoWidth / image.naturalWidth, maxLogoHeight / image.naturalHeight);
           const canvas = document.createElement("canvas");
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * resizeFactor));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * resizeFactor));
           const context = canvas.getContext("2d");
           if (!context) continue;
-          context.drawImage(image, 0, 0);
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
           headerLogos.push({
-            data: canvas.toDataURL("image/png"),
-            side: image.classList.contains("c21-print-header__right") ? "right" : "left",
+            data: canvas.toDataURL("image/jpeg", 0.72),
+            side,
             aspectRatio: image.naturalWidth / image.naturalHeight,
           });
         }
@@ -397,7 +403,7 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             clonedRoot.style.zIndex = "auto";
           },
         },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const, compress: true },
         pagebreak: {
           mode: ["legacy"],
           before: pageBreakBefore,
@@ -410,6 +416,7 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
         { scale: 0.55, quality: 0.2 },
       ];
       const maxPdfBytes = 1_000_000;
+      let lastPdfBytes = 0;
       for (const profile of compressionProfiles) {
         const worker = html2pdf().set({
           ...baseOptions,
@@ -426,16 +433,17 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             const width = Math.min(maxWidth, 11 * logo.aspectRatio);
             const height = width / logo.aspectRatio;
             const x = logo.side === "left" ? 20 : pageWidth - 20 - width;
-            pdf.addImage(logo.data, "PNG", x, 7, width, height);
+            pdf.addImage(logo.data, "JPEG", x, 7, width, height);
           }
         }
         const blob = pdf.output("blob") as Blob;
+        lastPdfBytes = blob.size;
         if (blob.size <= maxPdfBytes) {
           pdf.save(baseOptions.filename);
           return;
         }
       }
-      throw new Error("El PDF supera 1 MB incluso con la compresión máxima. Reduce o reemplaza las imágenes de la plantilla y vuelve a intentarlo.");
+      throw new Error(`El PDF pesa ${(lastPdfBytes / (1024 * 1024)).toFixed(2)} MB incluso con la compresión máxima. Se canceló la descarga para respetar el límite de 1 MB.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo generar el archivo PDF.");
     } finally {
