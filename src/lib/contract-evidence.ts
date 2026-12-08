@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
+import type { ClosureEvidence } from "./closures";
 
 export { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
 
@@ -24,6 +25,8 @@ const extensionFor = (mimeType: ContractEvidence["mimeType"]) => ({ "image/webp"
 const supportedMimeTypes: ContractEvidence["mimeType"][] = ["image/webp", "image/jpeg", "image/png"];
 const MAX_ADVISOR_PHOTO_BYTES = 1024 * 1024;
 const defaultOfficeId = "oficina-rita-quiroga";
+const closureReceiptSlots = ["payment", "office", "team-leader"] as const;
+type ClosureReceiptSlot = (typeof closureReceiptSlots)[number];
 
 const bunnyRegions: Record<string, string> = {
   de: "storage.bunnycdn.com",
@@ -117,6 +120,54 @@ async function bunnyList(directoryKey: string): Promise<BunnyDirectoryEntry[]> {
 
 export function isEvidenceIdentifier(value: string) {
   return /^[a-f0-9-]{36}$/i.test(value);
+}
+
+function closureReceiptPath(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, mimeType: string, revision?: string) {
+  const advisor = username.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!safeSegment(officeId) || !safeSegment(advisor) || !isEvidenceIdentifier(closureId) || !closureReceiptSlots.includes(slot) || (revision && !isEvidenceIdentifier(revision))) throw new Error("Identificador de comprobante inválido.");
+  const extension = mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : mimeType === "image/jpeg" ? "jpg" : "";
+  if (!extension) throw new Error("El formato del comprobante no es válido.");
+  return { key: `cierres/${officeId}/${advisor}/${closureId}/${slot}${revision ? `-${revision}` : ""}.${extension}`, advisor, extension };
+}
+
+function closureReceiptEvidencePath(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, evidence: ClosureEvidence) {
+  const { key: canonical, extension } = closureReceiptPath(officeId, username, closureId, slot, evidence.mimeType);
+  if (evidence.storageKey === canonical) return canonical;
+  const directory = canonical.slice(0, canonical.lastIndexOf("/") + 1);
+  const filename = evidence.storageKey.startsWith(directory) ? evidence.storageKey.slice(directory.length) : "";
+  if (!new RegExp(`^${slot}-[a-f0-9-]{36}\\.${extension}$`, "i").test(filename)) throw new Error("La ruta del comprobante no coincide con el cierre.");
+  return evidence.storageKey;
+}
+
+export async function saveClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, fileName: string, mimeType: string, bytes: Buffer, revision?: string): Promise<ClosureEvidence> {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES) throw new Error("El comprobante debe pesar como máximo 1 MB.");
+  const { key } = closureReceiptPath(officeId, username, closureId, slot, mimeType, revision);
+  if (storageMode() === "bunny") await bunnyPut(key, bytes);
+  else {
+    const localPath = path.join(evidenceRoot(), ...key.split("/"));
+    await mkdir(path.dirname(localPath), { recursive: true, mode: 0o700 });
+    await writeFile(localPath, bytes, { flag: "wx", mode: 0o600 });
+  }
+  return {
+    storageKey: key,
+    fileName: path.basename(fileName).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 140) || "comprobante.webp",
+    mimeType,
+    size: bytes.byteLength,
+    uploadedAt: new Date().toISOString(),
+    uploadedBy: username,
+  };
+}
+
+export async function deleteClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, evidence: ClosureEvidence) {
+  const key = closureReceiptEvidencePath(officeId, username, closureId, slot, evidence);
+  if (storageMode() === "bunny") await bunnyDelete(key, true);
+  else await rm(path.join(evidenceRoot(), ...key.split("/")), { force: true });
+}
+
+export async function readClosureReceipt(officeId: string, username: string, closureId: string, slot: ClosureReceiptSlot, evidence: ClosureEvidence) {
+  const key = closureReceiptEvidencePath(officeId, username, closureId, slot, evidence);
+  if (storageMode() === "bunny") return bunnyRead(key);
+  return readFile(path.join(evidenceRoot(), ...key.split("/")));
 }
 
 function userStagingDirectory(officeId: string, username: string, sessionId: string) {

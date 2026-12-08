@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireSession, requirePlatformAdmin, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
 import { COOKIE, signSession, Role } from "@/lib/session";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/session-timeout";
-import { AdvisorProfile, checkPassword, createUser, getUser, patchUser, recordUserLogin } from "@/lib/users";
+import { AdvisorProfile, checkPassword, createUser, getUser, listUsers, patchUser, recordUserLogin } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
@@ -20,13 +20,30 @@ import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { isContractValidityUnit, validityInWords } from "@/lib/contract-validity";
 import type { ContractFormOptions, CountryCallingCode } from "@/lib/contract-form-option-defaults";
 import { validateHtmlTemplateMarkers } from "@/lib/contract-html-document";
-import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto } from "@/lib/contract-evidence";
+import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto, saveClosureReceipt, deleteClosureReceipt, MAX_CONTRACT_EVIDENCE_BYTES } from "@/lib/contract-evidence";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
-import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, updateOfficeSubscription } from "@/lib/offices";
+import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, listOffices, renameOffice, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
+import { runWithTenantContext } from "@/lib/redis";
+import { createClosure, getClosure, markClosureReviewNotificationAsRead, resubmitObservedClosure as saveObservedClosureCorrection, updateClosureStatus, type Closure, type ClosureEvidence, type ClosureStatus } from "@/lib/closures";
+import { calculateClosureCommission } from "@/lib/closure-commission";
+import { getClosureSettings, isClosureSetupComplete, saveClosureSettings, type ClosureOfficeSettings } from "@/lib/closure-settings";
+import { buscarPropiedadPorId } from "@/lib/services/propiedades-c21";
 
 export type FormState = { error?: string; ok?: string; revision?: string };
+function isRealISODate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+function isValidClosureReceipt(bytes: Buffer, mimeType: string) {
+  if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mimeType === "image/png") return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (mimeType === "image/webp") return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+  return false;
+}
 
 /* ---------- Sesión ---------- */
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
@@ -524,6 +541,25 @@ export async function createOfficeAction(_: FormState, fd: FormData): Promise<Fo
   }
 }
 
+export async function renameOfficeAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requirePlatformAdmin();
+  const parsed = z.object({ name: z.string().trim().min(3, "El nombre debe tener al menos 3 caracteres.").max(100, "El nombre no puede superar 100 caracteres.") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa el nombre de la oficina." };
+  try {
+    const office = await renameOffice(id, parsed.data.name, session.username);
+    revalidatePath("/empresas");
+    revalidatePath("/usuarios");
+    revalidatePath("/dashboard");
+    revalidatePath("/contratos");
+    revalidatePath("/cierres");
+    revalidatePath("/", "layout");
+    return { ok: `El nombre de la oficina se actualizó a ${office.name}.` };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo cambiar el nombre de la oficina." };
+  }
+}
+
 export async function updateOfficeSubscriptionAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
   const session = await requirePlatformAdmin();
   const parsed = z.object({ status: z.enum(["active", "inactive"]), subscriptionEndsOn: z.string().optional() })
@@ -537,6 +573,379 @@ export async function updateOfficeSubscriptionAction(id: string, _: FormState, f
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo actualizar la oficina." };
   }
+}
+
+export async function setOfficeClosuresEnabledAction(id: string, enabled: boolean) {
+  const session = await requirePlatformAdmin();
+  try {
+    const office = await setOfficeClosuresEnabled(id, enabled, session.username);
+    revalidatePath("/empresas");
+    revalidatePath("/cierres");
+    revalidatePath("/", "layout");
+    return { ok: office.closuresEnabled ? "Gestión de cierres habilitada para la oficina." : "Gestión de cierres deshabilitada para la oficina." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudo actualizar el módulo." };
+  }
+}
+
+export async function submitClosureDeclaration(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["asesor"]);
+  if (!session.officeId) return { error: "La sesión no tiene una oficina activa." };
+  const officeId = session.officeId;
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  return withSessionTenant(session, async () => {
+    const closureSettings = await getClosureSettings();
+    if (!isClosureSetupComplete(closureSettings)) return { error: "La administración aún no completó la configuración de categorías y comisiones de cierres." };
+    const account = closureSettings.commissionAccount;
+    if (!account || !account.bank.trim() || !account.account.trim() || !account.holder.trim() || !account.taxId.trim()) return { error: "La cuenta bancaria para depósitos aún no está configurada por Administración." };
+    const officeUsers = await listUsers();
+    const advisorsInOffice = officeUsers.filter((user) => user.role === "asesor" && user.active);
+    const registeringAdvisor = advisorsInOffice.find((user) => user.username === session.username);
+    if (!registeringAdvisor?.closureCategoryId) return { error: "Tu cuenta aún no tiene una categoría de cierre activa asignada." };
+    const parsed = z.object({
+      propertyId: z.string().trim().min(2, "Indica el ID del inmueble.").max(100),
+      registrationRole: z.enum(["CAPTADOR", "COLOCADOR", "AMBOS"]),
+      closingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Indica una fecha válida."),
+      captadorUsername: z.string().trim().min(2).max(100),
+      colocadorUsername: z.string().trim().min(2).max(100),
+      captadorExternal: z.enum(["si", "no"]).transform((value) => value === "si"),
+      colocadorExternal: z.enum(["si", "no"]).transform((value) => value === "si"),
+      captadorExternalName: z.string().trim().max(120).optional().default(""),
+      captadorExternalOffice: z.string().trim().max(120).optional().default(""),
+      captadorExternalPhone: z.string().trim().max(40).optional().default(""),
+      colocadorExternalName: z.string().trim().max(120).optional().default(""),
+      colocadorExternalOffice: z.string().trim().max(120).optional().default(""),
+      colocadorExternalPhone: z.string().trim().max(40).optional().default(""),
+      propertyAddress: z.string().trim().min(3, "Indica la dirección del inmueble.").max(240),
+      propertyType: z.string().trim().max(100).optional(),
+      propertyTitle: z.string().trim().max(160).optional(),
+      propertyUrl: z.string().trim().url("La URL del inmueble no es válida.").max(500).optional().or(z.literal("")),
+      transactionType: z.enum(["VENTA", "ALQUILER", "ANTICRÉTICO"]),
+      transactionAmount: z.coerce.number().finite().positive("El monto debe ser mayor a cero."),
+      exchangeRate: z.preprocess((value) => value === "" || value === undefined ? "1" : value, z.coerce.number().finite().positive("El tipo de cambio debe ser mayor a cero.").max(1_000_000, "El tipo de cambio supera el límite permitido.")),
+      ownerName: z.string().trim().min(2, "Indica el nombre del propietario.").max(120),
+      ownerPhone: z.string().trim().min(5, "Indica el teléfono del propietario.").max(40),
+      clientName: z.string().trim().min(2, "Indica el nombre del cliente.").max(120),
+      clientPhone: z.string().trim().min(5, "Indica el teléfono del cliente.").max(40),
+      exclusive: z.enum(["si", "no"]).transform((value) => value === "si"),
+    }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos del cierre." };
+    if (!isRealISODate(parsed.data.closingDate)) return { error: "La fecha del cierre no es válida." };
+    if (parsed.data.propertyUrl && !/^https:\/\//i.test(parsed.data.propertyUrl)) return { error: "La URL de la propiedad debe comenzar con https://." };
+    if (parsed.data.registrationRole === "CAPTADOR" && (parsed.data.captadorUsername !== session.username || parsed.data.captadorExternal)) return { error: "Si declaras como captador, debes figurar en ese rol con tu propio usuario." };
+    if (parsed.data.registrationRole === "COLOCADOR" && (parsed.data.colocadorUsername !== session.username || parsed.data.colocadorExternal)) return { error: "Si declaras como colocador, debes figurar en ese rol con tu propio usuario." };
+    if (parsed.data.registrationRole === "AMBOS" && (parsed.data.captadorUsername !== session.username || parsed.data.colocadorUsername !== session.username || parsed.data.captadorExternal || parsed.data.colocadorExternal)) return { error: "Si declaras ambos roles, debes figurar como captador y colocador." };
+    if (parsed.data.captadorExternal && (!parsed.data.captadorExternalName || !parsed.data.captadorExternalOffice || !parsed.data.captadorExternalPhone)) return { error: "Completa el nombre, oficina y teléfono del captador externo." };
+    if (parsed.data.colocadorExternal && (!parsed.data.colocadorExternalName || !parsed.data.colocadorExternalOffice || !parsed.data.colocadorExternalPhone)) return { error: "Completa el nombre, oficina y teléfono del colocador externo." };
+    const closureId = crypto.randomUUID();
+    const uploadedReceipts: { slot: "payment" | "office" | "team-leader"; evidence: Awaited<ReturnType<typeof saveClosureReceipt>> }[] = [];
+    try {
+      const captador = parsed.data.captadorExternal ? undefined : advisorsInOffice.find((user) => user.username === parsed.data.captadorUsername);
+      const colocador = parsed.data.colocadorExternal ? undefined : advisorsInOffice.find((user) => user.username === parsed.data.colocadorUsername);
+      if ((!captador && !parsed.data.captadorExternal) || (!colocador && !parsed.data.colocadorExternal)) return { error: "Selecciona asesores activos de esta oficina o completa los datos del asesor externo." };
+      const property = await buscarPropiedadPorId(parsed.data.propertyId);
+      if (!property) return { error: "No se pudo volver a verificar la publicación de C21. Busca nuevamente el ID e inténtalo otra vez." };
+      const verifiedTransactionType = property.tipoOperacion ?? parsed.data.transactionType;
+      const category = closureSettings.categories.find((item) => item.id === registeringAdvisor.closureCategoryId && item.active);
+      if (!category) return { error: "Tu categoría de cierre está inactiva. Contacta a Administración." };
+      const assignedTeam = registeringAdvisor.closureTeamId
+        ? closureSettings.groups.find((group) => group.id === registeringAdvisor.closureTeamId && group.type === "TEAM" && group.active)
+        : undefined;
+      if (registeringAdvisor.closureTeamId && !assignedTeam) return { error: "Tu Team está inactivo o no existe. Contacta a Administración." };
+      const teamLeader = assignedTeam?.leaderUsername ? advisorsInOffice.find((user) => user.username === assignedTeam.leaderUsername) : undefined;
+      if (assignedTeam && !teamLeader) return { error: "El Team asignado no tiene un Team Leader activo en esta oficina." };
+      // PropBot aplica el reparto Team solo a sus integrantes; el Team Leader
+      // conserva el reparto individual de su categoría.
+      const usesTeamCommission = Boolean(assignedTeam && assignedTeam.leaderUsername !== session.username);
+      if (usesTeamCommission && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Los porcentajes de comisión Team de tu categoría aún no están configurados. Contacta a Administración." };
+      const commission = calculateClosureCommission({
+        amount: parsed.data.transactionAmount * parsed.data.exchangeRate,
+        transactionType: verifiedTransactionType,
+        sameAdvisor: !parsed.data.captadorExternal && !parsed.data.colocadorExternal && parsed.data.captadorUsername === parsed.data.colocadorUsername,
+        nationalPercent: closureSettings.nationalOfficePercent!,
+        category,
+        isTeam: usesTeamCommission,
+      });
+      const requiredReceiptSlots = usesTeamCommission ? ["office", "team-leader"] as const : ["payment"] as const;
+      const isValidReceipt = (bytes: Buffer, mimeType: string) => {
+        if (mimeType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        if (mimeType === "image/png") return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+        if (mimeType === "image/webp") return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+        return false;
+      };
+      const receiptData: Record<string, Awaited<ReturnType<typeof saveClosureReceipt>>> = {};
+      const receiptFiles = new Map<(typeof requiredReceiptSlots)[number], { file: File; bytes: Buffer }>();
+      for (const slot of requiredReceiptSlots) {
+        const file = fd.get(slot === "payment" ? "paymentReceipt" : slot === "office" ? "officeReceipt" : "teamLeaderReceipt");
+        if (!(file instanceof File) || file.size === 0) return { error: usesTeamCommission ? "Adjunta los comprobantes de pago a la oficina y al Team Leader." : "Adjunta la imagen del comprobante de pago de la comisión." };
+        if (file.size > MAX_CONTRACT_EVIDENCE_BYTES) return { error: "Cada comprobante debe pesar como máximo 1 MB." };
+        const bytes = Buffer.from(await file.arrayBuffer());
+        if (!isValidReceipt(bytes, file.type)) return { error: "Adjunta imágenes válidas en JPG, PNG o WebP." };
+        receiptFiles.set(slot, { file, bytes });
+      }
+      for (const slot of requiredReceiptSlots) {
+        const { file, bytes } = receiptFiles.get(slot)!;
+        const evidence = await saveClosureReceipt(officeId, session.username, closureId, slot, file.name, file.type, bytes);
+        uploadedReceipts.push({ slot, evidence });
+        receiptData[slot] = evidence;
+      }
+      const {
+        captadorExternalName, captadorExternalOffice, captadorExternalPhone,
+        colocadorExternalName, colocadorExternalOffice, colocadorExternalPhone,
+        ...declarationData
+      } = parsed.data;
+      await createClosure({
+        ...declarationData,
+        propertyId: property.id,
+        propertyAddress: property.direccion ?? "Dirección no publicada en C21",
+        propertyType: property.tipoInmueble ?? "No especificado",
+        propertyTitle: property.titulo,
+        propertyUrl: property.url,
+        transactionType: verifiedTransactionType,
+        ...(receiptData.payment ? { paymentReceipt: receiptData.payment } : {}),
+        ...(receiptData.office ? { officeReceipt: receiptData.office } : {}),
+        ...(receiptData["team-leader"] ? { teamLeaderReceipt: receiptData["team-leader"] } : {}),
+        commissionAccountSnapshot: { bank: account.bank, account: account.account, holder: account.holder, taxId: account.taxId },
+        captadorName: parsed.data.captadorExternal ? captadorExternalName : captador!.advisorProfile?.fullName ?? captador!.name,
+        captadorOffice: parsed.data.captadorExternal ? captadorExternalOffice : office.name,
+        captadorPhone: parsed.data.captadorExternal ? captadorExternalPhone : captador!.advisorProfile?.mobile,
+        captadorExternal: parsed.data.captadorExternal,
+        colocadorName: parsed.data.colocadorExternal ? colocadorExternalName : colocador!.advisorProfile?.fullName ?? colocador!.name,
+        colocadorOffice: parsed.data.colocadorExternal ? colocadorExternalOffice : office.name,
+        colocadorPhone: parsed.data.colocadorExternal ? colocadorExternalPhone : colocador!.advisorProfile?.mobile,
+        colocadorExternal: parsed.data.colocadorExternal,
+      }, officeId, session.username, session.name, {
+        ...commission,
+        categoryIdSnapshot: category.id,
+        categoryNameSnapshot: category.name,
+        ...(assignedTeam ? { teamIdSnapshot: assignedTeam.id, teamNameSnapshot: assignedTeam.name } : {}),
+        ...(teamLeader ? { teamLeaderUsernameSnapshot: teamLeader.username, teamLeaderNameSnapshot: teamLeader.advisorProfile?.fullName ?? teamLeader.name } : {}),
+      }, closureId);
+      revalidatePath("/cierres");
+      revalidatePath("/cierres/nueva");
+      revalidatePath("/dashboard");
+      return { ok: "Declaratoria registrada y enviada a revisión de tu oficina.", revision: Date.now().toString() };
+    } catch (error) {
+      // A Bunny upload may succeed before a later upload or Redis write fails.
+      // Remove any orphaned images so incomplete submissions do not accumulate.
+      await Promise.all(uploadedReceipts.map(({ slot, evidence }) => deleteClosureReceipt(officeId, session.username, closureId, slot, evidence).catch(() => undefined)));
+      return { error: error instanceof Error ? error.message : "No se pudo registrar el cierre." };
+    }
+  });
+}
+
+export async function saveClosureOfficeSettingsAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  if (session.platformAdmin || !session.officeId) return { error: "La configuración de cierres se administra dentro de cada oficina." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  let raw: unknown;
+  try { raw = JSON.parse(String(fd.get("settings") ?? "")); } catch { return { error: "No se pudo leer la configuración enviada." }; }
+  const categorySchema = z.object({ id: z.string().min(1).max(80), name: z.string().trim().min(2).max(80), advisorPercent: z.coerce.number().min(0).max(100), teamOfficePercent: z.coerce.number().min(0).max(100), teamLeaderPercent: z.coerce.number().min(0).max(100), active: z.boolean() });
+  const groupSchema = z.object({ id: z.string().min(1).max(80), name: z.string().trim().min(2).max(80), type: z.enum(["TEAM", "TRIPLE_21"]), active: z.boolean(), leaderUsername: z.string().optional() });
+  const parsed = z.object({ nationalOfficePercent: z.coerce.number().min(0).max(100), categories: z.array(categorySchema).max(50), groups: z.array(groupSchema).max(20), commissionAccount: z.object({ bank: z.string().trim().max(120), account: z.string().trim().max(120), holder: z.string().trim().max(120), taxId: z.string().trim().max(80) }).optional() }).safeParse(raw);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los valores de la configuración." };
+  if (parsed.data.categories.length === 0) return { error: "Registra al menos una categoría de asesor." };
+  if (parsed.data.categories.some((item) => item.teamOfficePercent + item.teamLeaderPercent > 100)) return { error: "La suma de oficina y Team Leader no puede superar 100 % en una categoría." };
+  const accountValues = parsed.data.commissionAccount ? Object.values(parsed.data.commissionAccount).map((value) => value.trim()) : [];
+  if (accountValues.some(Boolean) && accountValues.some((value) => !value)) return { error: "Completa todos los datos bancarios o deja la cuenta sin configurar." };
+  if (accountValues.length && !accountValues.some(Boolean)) parsed.data.commissionAccount = undefined;
+  const duplicateCategoryNames = parsed.data.categories.map((item) => item.name.trim().toLocaleLowerCase("es"));
+  const duplicateGroupNames = parsed.data.groups.map((item) => `${item.type}:${item.name.trim().toLocaleLowerCase("es")}`);
+  if (new Set(duplicateCategoryNames).size !== duplicateCategoryNames.length || new Set(duplicateGroupNames).size !== duplicateGroupNames.length) return { error: "No se permiten nombres repetidos en categorías o equipos del mismo tipo." };
+  if (new Set(parsed.data.categories.map((item) => item.id)).size !== parsed.data.categories.length || new Set(parsed.data.groups.map((item) => item.id)).size !== parsed.data.groups.length) return { error: "No se permiten identificadores repetidos." };
+  if (parsed.data.groups.filter((item) => item.type === "TEAM").length > 4 || parsed.data.groups.filter((item) => item.type === "TRIPLE_21").length > 5) return { error: "Se permiten hasta 4 Teams y 5 Equipos Triple 21." };
+  const officeUsers = await withSessionTenant(session, () => listUsers());
+  const activeAdvisors = officeUsers.filter((user) => user.role === "asesor" && user.active);
+  for (const group of parsed.data.groups.filter((item) => item.active && item.type === "TEAM")) {
+    if (!group.leaderUsername || !activeAdvisors.some((user) => user.username === group.leaderUsername)) return { error: `Asigna un Team Leader activo de esta oficina al equipo ${group.name}.` };
+  }
+  const saved = await withSessionTenant(session, () => saveClosureSettings(parsed.data as ClosureOfficeSettings, session.username));
+  revalidatePath("/cierres/configuracion");
+  revalidatePath("/cierres/asesores");
+  revalidatePath("/cierres/nueva");
+  return { ok: `Configuración guardada: ${saved.categories.length} categorías y ${saved.groups.length} equipos.` };
+}
+
+export async function assignClosureAdvisorAction(username: string, _: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  if (session.platformAdmin || !session.officeId) return { error: "Las asignaciones se administran dentro de cada oficina." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  return withSessionTenant(session, async () => {
+    const target = await getUser(username);
+    if (!target || target.role !== "asesor" || target.officeId !== session.officeId) return { error: "El usuario no es un asesor de esta oficina." };
+    const settings = await getClosureSettings();
+    const parsed = z.object({ categoryId: z.string(), teamId: z.string(), triple21GroupId: z.string() }).safeParse(Object.fromEntries(fd));
+    if (!parsed.success) return { error: "Revisa las asignaciones seleccionadas." };
+    const { categoryId, teamId, triple21GroupId } = parsed.data;
+    if (categoryId && !settings.categories.some((item) => item.id === categoryId && item.active)) return { error: "Selecciona una categoría activa." };
+    if (teamId && !settings.groups.some((item) => item.id === teamId && item.type === "TEAM" && item.active)) return { error: "Selecciona un Team activo." };
+    if (triple21GroupId && !settings.groups.some((item) => item.id === triple21GroupId && item.type === "TRIPLE_21" && item.active)) return { error: "Selecciona un Equipo Triple 21 activo." };
+    if (teamId) {
+      const category = settings.categories.find((item) => item.id === categoryId && item.active);
+      if (!category) return { error: "Asigna primero una categoría activa para habilitar un Team." };
+      const team = settings.groups.find((item) => item.id === teamId && item.type === "TEAM" && item.active);
+      if (team?.leaderUsername !== username && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Configura un porcentaje de oficina o Team Leader para esta categoría antes de asignar integrantes al Team." };
+    }
+    await patchUser(username, { closureCategoryId: categoryId || undefined, closureTeamId: teamId || undefined, closureTriple21GroupId: triple21GroupId || undefined });
+    revalidatePath("/cierres/asesores");
+    revalidatePath("/cierres/nueva");
+    return { ok: `Asignaciones de ${target.advisorProfile?.fullName ?? target.name} actualizadas.` };
+  });
+}
+
+export async function lookupC21PropertyAction(id: string) {
+  const session = await requireSession(["asesor"]);
+  if (!session.officeId || session.platformAdmin) return { error: "No hay una oficina habilitada para registrar cierres." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  const propertyId = id.trim();
+  if (!/^\d{3,12}$/.test(propertyId)) return { error: "El ID debe contener entre 3 y 12 dígitos." };
+  const property = await buscarPropiedadPorId(propertyId);
+  if (!property) return { error: "No se encontró la propiedad o el portal no está disponible. Revisa el ID e inténtalo de nuevo." };
+  return { property };
+}
+
+export async function changeOfficeClosureStatus(id: string, status: ClosureStatus, notes: string, receiptReplacementRequired = false) {
+  const session = await requireSession(["admin", "administrativo"]);
+  const parsed = z.object({ status: z.enum(["observado", "verificado", "rechazado", "anulado"]), notes: z.string().max(500), receiptReplacementRequired: z.boolean() }).safeParse({ status, notes, receiptReplacementRequired });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "El estado o el motivo no son válidos." };
+  if (session.platformAdmin) {
+    const enabledOffices = (await listOffices()).filter((office) => office.closuresEnabled);
+    for (const office of enabledOffices) {
+      let updated: boolean;
+      try {
+        updated = await runWithTenantContext(office.id, async () => {
+          if (!(await getClosure(id))) return false;
+          await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username, parsed.data.receiptReplacementRequired);
+          return true;
+        });
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : "No se pudo actualizar el cierre." };
+      }
+      if (updated) {
+        revalidatePath("/cierres");
+        return { ok: "Estado del cierre actualizado." };
+      }
+    }
+    return { error: "No se encontró el cierre en una oficina con el módulo habilitado." };
+  }
+  if (!session.officeId) return { error: "La sesión no tiene una oficina activa." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  return withSessionTenant(session, async () => {
+    try {
+      await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username, parsed.data.receiptReplacementRequired);
+      revalidatePath("/cierres");
+      return { ok: "Estado del cierre actualizado." };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudo actualizar el cierre." };
+    }
+  });
+}
+
+export async function markClosureReviewNotificationReadAction(id: string) {
+  const session = await requireSession(["asesor"]);
+  if (session.platformAdmin || !session.officeId) return { error: "No se encontró una oficina activa." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  await withSessionTenant(session, () => markClosureReviewNotificationAsRead(id, session.username));
+  revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+export async function submitObservedClosureCorrection(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["asesor"]);
+  if (session.platformAdmin || !session.officeId) return { error: "No se encontró una oficina activa para enviar la corrección." };
+  const office = await getOffice(session.officeId);
+  if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+  const parsed = z.object({
+    closureId: z.string().uuid(),
+    closingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Indica una fecha válida."),
+    transactionAmount: z.coerce.number().finite().positive("El monto debe ser mayor a cero."),
+    exchangeRate: z.preprocess((value) => value === "" || value === undefined ? "1" : value, z.coerce.number().finite().positive("El tipo de cambio debe ser mayor a cero.").max(1_000_000)),
+    ownerName: z.string().trim().min(2, "Indica el nombre del propietario.").max(120),
+    ownerPhone: z.string().trim().min(5, "Indica el teléfono del propietario.").max(40),
+    clientName: z.string().trim().min(2, "Indica el nombre del cliente.").max(120),
+    clientPhone: z.string().trim().min(5, "Indica el teléfono del cliente.").max(40),
+    exclusive: z.enum(["si", "no"]).transform((value) => value === "si"),
+  }).safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos corregidos." };
+  if (!isRealISODate(parsed.data.closingDate)) return { error: "La fecha del cierre no es válida." };
+  return withSessionTenant(session, async () => {
+    const closure = await getClosure(parsed.data.closureId);
+    if (!closure || closure.registeredBy !== session.username || closure.status !== "observado") return { error: "Este cierre ya no está disponible para corregir." };
+    const settings = await getClosureSettings();
+    const advisor = (await listUsers()).find((user) => user.username === session.username);
+    const configuredCategory = settings.categories.find((item) => item.id === closure.categoryIdSnapshot) ?? settings.categories.find((item) => item.id === advisor?.closureCategoryId);
+    const category = {
+      id: closure.categoryIdSnapshot ?? configuredCategory?.id ?? "legacy",
+      name: closure.categoryNameSnapshot ?? configuredCategory?.name ?? "Categoría registrada",
+      advisorPercent: closure.advisorCategoryPercent ?? configuredCategory?.advisorPercent ?? 0,
+      teamOfficePercent: closure.teamOfficePercent ?? configuredCategory?.teamOfficePercent ?? 0,
+      teamLeaderPercent: closure.teamLeaderPercent ?? configuredCategory?.teamLeaderPercent ?? 0,
+      active: true,
+    };
+    const commission = calculateClosureCommission({
+      amount: parsed.data.transactionAmount * parsed.data.exchangeRate,
+      transactionType: closure.transactionType,
+      sameAdvisor: !closure.captadorExternal && !closure.colocadorExternal && closure.captadorUsername === closure.colocadorUsername,
+      nationalPercent: closure.nationalOfficePercent ?? settings.nationalOfficePercent ?? 0,
+      category,
+      isTeam: closure.calculationType === "TEAM",
+    });
+    const requiredReceiptSlots = closure.calculationType === "TEAM" ? ["office", "team-leader"] as const : ["payment"] as const;
+    const uploaded: { slot: (typeof requiredReceiptSlots)[number]; evidence: Awaited<ReturnType<typeof saveClosureReceipt>> }[] = [];
+    try {
+      const replacementReceipts: Partial<Pick<Closure, "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt">> = {};
+      const receiptFiles: { slot: (typeof requiredReceiptSlots)[number]; file: File; bytes: Buffer }[] = [];
+      for (const slot of requiredReceiptSlots) {
+        const fieldName = slot === "payment" ? "paymentReceipt" : slot === "office" ? "officeReceipt" : "teamLeaderReceipt";
+        const file = fd.get(fieldName);
+        if (!(file instanceof File) || file.size === 0) {
+          if (closure.receiptReplacementRequired) return { error: closure.calculationType === "TEAM" ? "Administración solicitó nuevamente los comprobantes de oficina y Team Leader." : "Administración solicitó nuevamente el comprobante de comisión." };
+          continue;
+        }
+        if (file.size > MAX_CONTRACT_EVIDENCE_BYTES) return { error: "Cada comprobante debe pesar como máximo 1 MB." };
+        const bytes = Buffer.from(await file.arrayBuffer());
+        if (!isValidClosureReceipt(bytes, file.type)) return { error: "Adjunta imágenes válidas en JPG, PNG o WebP." };
+        receiptFiles.push({ slot, file, bytes });
+      }
+      for (const { slot, file, bytes } of receiptFiles) {
+        const evidence = await saveClosureReceipt(session.officeId!, session.username, closure.id, slot, file.name, file.type, bytes, crypto.randomUUID());
+        uploaded.push({ slot, evidence });
+        if (slot === "payment") replacementReceipts.paymentReceipt = evidence;
+        if (slot === "office") replacementReceipts.officeReceipt = evidence;
+        if (slot === "team-leader") replacementReceipts.teamLeaderReceipt = evidence;
+      }
+      await saveObservedClosureCorrection(closure.id, session.username, {
+        closingDate: parsed.data.closingDate,
+        transactionAmount: parsed.data.transactionAmount,
+        exchangeRate: parsed.data.exchangeRate,
+        ownerName: parsed.data.ownerName,
+        ownerPhone: parsed.data.ownerPhone,
+        clientName: parsed.data.clientName,
+        clientPhone: parsed.data.clientPhone,
+        exclusive: parsed.data.exclusive,
+        ...replacementReceipts,
+      }, commission);
+      const oldReceipts: { slot: (typeof requiredReceiptSlots)[number]; evidence: ClosureEvidence }[] = [];
+      for (const slot of requiredReceiptSlots) {
+        if (!uploaded.some((item) => item.slot === slot)) continue;
+        const evidence = slot === "payment" ? closure.paymentReceipt : slot === "office" ? closure.officeReceipt : closure.teamLeaderReceipt;
+        if (evidence) oldReceipts.push({ slot, evidence });
+      }
+      await Promise.all(oldReceipts.map(({ slot, evidence }) => deleteClosureReceipt(closure.officeId, session.username, closure.id, slot, evidence).catch(() => undefined)));
+      revalidatePath("/cierres");
+      revalidatePath("/cierres/nueva");
+      return { ok: "Corrección enviada. El cierre volvió a la bandeja de revisión.", revision: Date.now().toString() };
+    } catch (error) {
+      await Promise.all(uploaded.map(({ slot, evidence }) => deleteClosureReceipt(closure.officeId, session.username, closure.id, slot, evidence).catch(() => undefined)));
+      return { error: error instanceof Error ? error.message : "No se pudo enviar la corrección." };
+    }
+  });
 }
 
 export async function toggleUser(username: string, active: boolean) {

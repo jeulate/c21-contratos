@@ -2,10 +2,14 @@ import { AppShell } from "@/components/app-shell";
 import { requireSession, isStaff } from "@/lib/auth";
 import { logout } from "../actions";
 import { getUser } from "@/lib/users";
-import { getOffice } from "@/lib/offices";
+import { getOffice, listOffices } from "@/lib/offices";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
+  const office = session.officeId ? await getOffice(session.officeId) : null;
+  const hasEnabledClosureOffice = session.platformAdmin
+    ? (await listOffices()).some((item) => item.closuresEnabled)
+    : Boolean(office?.closuresEnabled);
   const links = [
     ...(isStaff(session) || session.role === "asesor" ? [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" as const }] : []),
     { href: "/contratos", label: "Contratos", icon: "contracts" as const },
@@ -16,11 +20,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/gestion-contratos", label: "Gestión de contratos", icon: "contracts" as const }] : []),
     ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
     ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
+    ...(session.platformAdmin && hasEnabledClosureOffice ? [{ href: "/cierres", label: "Cierres de oficinas", icon: "closures" as const }] : []),
+    ...(session.role === "admin" && !session.platformAdmin && office?.closuresEnabled ? [
+      { href: "/cierres", label: "Bandeja", icon: "closures" as const, group: "Gestión de cierres" },
+      { href: "/cierres/asesores", label: "Asesores", icon: "users" as const, group: "Gestión de cierres" },
+      { href: "/cierres/configuracion", label: "Configuración", icon: "contracts" as const, group: "Gestión de cierres" },
+    ] : []),
+    ...(session.role === "administrativo" && !session.platformAdmin && office?.closuresEnabled ? [
+      { href: "/cierres", label: "Cierres de oficina", icon: "closures" as const, group: "Gestión de cierres" },
+      { href: "/cierres/asesores", label: "Asesores", icon: "users" as const, group: "Gestión de cierres" },
+      { href: "/cierres/configuracion", label: "Configuración", icon: "contracts" as const, group: "Gestión de cierres" },
+    ] : []),
+    ...(session.role === "asesor" && !session.platformAdmin && office?.closuresEnabled ? [
+      { href: "/cierres", label: "Mis cierres", icon: "closures" as const },
+      { href: "/cierres/nueva", label: "Declarar cierre", icon: "closures" as const },
+    ] : []),
   ];
-  const [profileUser, office] = await Promise.all([
-    session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? getUser(session.username) : Promise.resolve(null),
-    session.officeId ? getOffice(session.officeId) : Promise.resolve(null),
-  ]);
+  const profileUser = session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? await getUser(session.username) : null;
 
   return (
     <AppShell

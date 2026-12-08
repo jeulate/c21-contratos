@@ -9,6 +9,8 @@ import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { listUsers } from "@/lib/users";
+import { getOffice } from "@/lib/offices";
+import { listClosures, listUnreadClosureReviewNotifications } from "@/lib/closures";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
 
 const timeZone = "America/La_Paz";
@@ -173,7 +175,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       Promise.resolve(listAdvisorReviewNotifications(contracts)),
       listReadAdvisorReviewNotifications(session.username),
     ]);
-    return <AdvisorDashboard advisorName={session.name} contracts={contracts} reviewNotifications={reviewNotifications} readReviewNotificationIds={readReviewNotificationIds} />;
+    const office = session.officeId ? await getOffice(session.officeId) : null;
+    const closureReviewNotifications = office?.closuresEnabled
+      ? listUnreadClosureReviewNotifications(await listClosures(), session.username)
+      : [];
+    return <AdvisorDashboard advisorName={session.name} contracts={contracts} reviewNotifications={reviewNotifications} readReviewNotificationIds={readReviewNotificationIds} closureReviewNotifications={closureReviewNotifications} showClosureReviews={Boolean(office?.closuresEnabled)} />;
   }
   const query = await searchParams;
   const today = boliviaDate(new Date());
