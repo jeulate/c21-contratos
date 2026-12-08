@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { renderAsync } from "docx-preview";
+import { preparePdfContractAlignment } from "@/lib/contract-pdf-alignment";
 
 function scopePdfSelector(selector: string) {
   const parts = selector.split(",").map((part) => {
@@ -49,85 +50,6 @@ function preserveTemplateAlignment(source: HTMLElement, copy: HTMLElement) {
       copiedElements[index].classList.add("c21-pdf-template-centered");
     }
   });
-}
-
-function preparePdfContractAlignment(contract: HTMLElement) {
-  const normalizedText = (element: HTMLElement) => (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
-  const textBlocks = Array.from(contract.querySelectorAll<HTMLElement>(
-    "h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,div",
-  )).filter((element) => {
-    if (element.tagName !== "DIV") return true;
-    const containsTextBlock = element.querySelector("h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote");
-    const hasDirectText = Array.from(element.childNodes).some(
-      (node) => node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()),
-    );
-    return !containsTextBlock || hasDirectText;
-  });
-
-  const title = textBlocks.find((element) =>
-    /^CONTRATO\b/i.test(normalizedText(element)) && normalizedText(element).length < 180,
-  );
-  title?.classList.add("c21-pdf-contract-title");
-
-  const explicitSignatureBlocks = contract.querySelectorAll<HTMLElement>(
-    ".c21-contract-signatures,[data-c21-signatures]",
-  );
-  explicitSignatureBlocks.forEach((element) => element.classList.add("c21-pdf-signature-block"));
-
-  const hasExplicitSignatures = explicitSignatureBlocks.length > 0;
-  if (!hasExplicitSignatures) {
-    const isRoleLabel = (element: HTMLElement) =>
-      /^(?:EL|LA)\s+(?:PROPIETARIO|PROPIETARIA|ASESOR|ASESORA)\s*[:.-]?\s*_*$/i.test(normalizedText(element));
-    const roleLabels = textBlocks.filter(isRoleLabel);
-    const signatureStart = roleLabels.at(0);
-
-    if (signatureStart) {
-      const signatureIndex = textBlocks.indexOf(signatureStart);
-      for (const element of textBlocks.slice(signatureIndex)) {
-        element.classList.add("c21-pdf-signature-block");
-      }
-      const dateBlock = textBlocks.slice(0, signatureIndex).reverse().find((element) =>
-        /\b\d{1,2}\s+de\s+[a-záéíóú]+\s+de\s+\d{4}\b/i.test(normalizedText(element)),
-      );
-      dateBlock?.classList.add("c21-pdf-signature-block");
-
-      const isSignatureRule = (element: HTMLElement) => {
-        const text = normalizedText(element);
-        if (/^[_\u2014\u2013\-\s]{3,}$/.test(text) || element.querySelector("hr")) return true;
-        const elements = [element, ...Array.from(element.querySelectorAll<HTMLElement>("*"))];
-        return elements.some((candidate) => {
-          const style = candidate.ownerDocument.defaultView?.getComputedStyle(candidate);
-          return Boolean(style && style.borderBottomStyle !== "none" && Number.parseFloat(style.borderBottomWidth) > 0);
-        });
-      };
-
-      for (const label of roleLabels) {
-        const labelRow = label.closest("tr");
-        const table = label.closest("table");
-        if (labelRow && table) {
-          const rows = Array.from(table.querySelectorAll("tr"));
-          const labelRowIndex = rows.indexOf(labelRow);
-          const ruleRow = rows.slice(labelRowIndex + 1, labelRowIndex + 4).find((row) => {
-            const cells = Array.from(row.querySelectorAll<HTMLElement>("td,th"));
-            const hasRule = cells.some(isSignatureRule);
-            return hasRule && cells.length > 0 && cells.every((cell) => !normalizedText(cell) || isSignatureRule(cell));
-          });
-          const rowParent = labelRow.parentElement;
-          if (ruleRow && rowParent && rowParent === ruleRow.parentElement) {
-            ruleRow.classList.add("c21-pdf-signature-block");
-            rowParent.insertBefore(ruleRow, labelRow);
-          }
-          continue;
-        }
-
-        const labelParent = label.parentElement;
-        const followingRule = labelParent && Array.from(labelParent.children)
-          .slice(Array.from(labelParent.children).indexOf(label) + 1)
-          .find((element): element is HTMLElement => isSignatureRule(element as HTMLElement));
-        if (labelParent && followingRule) labelParent.insertBefore(followingRule, label);
-      }
-    }
-  }
 }
 
 export function ContractDocumentPreview({ contractId, canDownload = true, canZoom = false }: { contractId: string; canDownload?: boolean; canZoom?: boolean }) {
@@ -247,6 +169,24 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
     let pdfMain: HTMLElement | null = null;
     const headerLogos: Array<{ data: string; side: "left" | "right"; aspectRatio: number }> = [];
     try {
+      if (htmlDocument) {
+        const response = await fetch(`/api/contratos/${contractId}/pdf`, { cache: "no-store" });
+        if (!response.ok) throw new Error(await response.text());
+        const pdfBlob = await response.blob();
+        if (pdfBlob.size > 1_000_000) {
+          throw new Error("El PDF generado supera el límite de 1 MB y se canceló la descarga.");
+        }
+        const objectUrl = URL.createObjectURL(pdfBlob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = `contrato-${contractId.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+        return;
+      }
+
       const html2pdf = (await import("html2pdf.js")).default;
       pdfRoot = document.createElement("div");
       pdfRoot.className = "c21-pdf-export";
