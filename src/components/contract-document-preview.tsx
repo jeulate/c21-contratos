@@ -278,12 +278,15 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             text-align: justify !important;
             overflow: visible !important;
           }
-          .c21-pdf-export .c21-contract-closing,
-          .c21-pdf-export [data-c21-closing],
           .c21-pdf-export .c21-contract-signatures,
           .c21-pdf-export [data-c21-signatures] {
             break-inside: avoid !important;
             page-break-inside: avoid !important;
+          }
+          .c21-pdf-export .c21-contract-closing,
+          .c21-pdf-export [data-c21-closing] {
+            break-inside: auto !important;
+            page-break-inside: auto !important;
           }
           .c21-pdf-export .c21-print-document p,
           .c21-pdf-export .c21-print-document li,
@@ -366,11 +369,16 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
         }
       }
 
-      const scale = Math.max(1, Math.min(2, Math.sqrt(24_000_000 / Math.max(1, pdfRoot.scrollWidth * pdfRoot.scrollHeight))));
+      const pageHeightPx = ((297 - 22 - 20) / 25.4) * 96;
+      const closingElement = pdfMain?.querySelector<HTMLElement>(".c21-contract-closing,[data-c21-closing]");
+      const closingTop = closingElement && pdfRoot ? closingElement.getBoundingClientRect().top - pdfRoot.getBoundingClientRect().top : 0;
+      const closingOffset = ((closingTop % pageHeightPx) + pageHeightPx) % pageHeightPx;
+      const shouldStartClosingOnNewPage = Boolean(closingElement && closingOffset > 8 && closingOffset < pageHeightPx - 8);
+      const scale = Math.max(1, Math.min(1.35, Math.sqrt(12_000_000 / Math.max(1, pdfRoot.scrollWidth * pdfRoot.scrollHeight))));
       const options = {
         margin: [22, 0, 20, 0] as [number, number, number, number],
         filename: `contrato-${contractId.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
+        image: { type: "jpeg" as const, quality: 0.82 },
         html2canvas: {
           scale,
           useCORS: true,
@@ -390,10 +398,9 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
         pagebreak: {
           mode: ["css", "legacy"],
-          before: [".c21-contract-closing", "[data-c21-closing]"],
+          before: shouldStartClosingOnNewPage ? [".c21-contract-closing", "[data-c21-closing]"] : [],
           avoid: [
             "p", "li", "tr", "img", "h1", "h2", "h3", "h4", "h5", "h6",
-            ".c21-contract-closing", "[data-c21-closing]",
             ".c21-contract-signatures", "[data-c21-signatures]",
           ],
         },
