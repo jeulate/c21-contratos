@@ -90,7 +90,7 @@ ${styles}
   .c21-print-document {
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
-    padding: 26mm 20mm 20mm;
+    padding: 18mm 20mm;
   }
   .c21-print-document > .c21-print-header {
     display: flex !important;
@@ -98,7 +98,7 @@ ${styles}
     opacity: 1 !important;
     position: fixed !important;
     z-index: 2 !important;
-    top: 8mm !important;
+    top: 4mm !important;
     right: 20mm !important;
     left: 20mm !important;
     height: 10mm !important;
@@ -120,7 +120,7 @@ ${styles}
   .c21-print-document::after { position: fixed; z-index: 0; pointer-events: none; color: #b7a56c; opacity: .14; font-family: Arial, sans-serif; font-weight: 700; }
   ${watermark}
   .c21-print-document > * { position: relative; z-index: 1; }
-  .c21-contract-closing, [data-c21-closing], .c21-contract-signatures, [data-c21-signatures] { break-inside: avoid !important; page-break-inside: avoid !important; }
+  .c21-contract-closing, [data-c21-closing], .c21-contract-signatures, [data-c21-signatures] { break-inside: avoid-page; page-break-inside: avoid; }
   .page-break { break-before: page; page-break-before: always; }
 }
 </style></head><body>${watermarkElement}<main class="c21-print-document">${header}${safeTemplateFragment(content)}</main></body></html>`;

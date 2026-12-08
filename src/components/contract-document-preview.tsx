@@ -51,14 +51,6 @@ function preserveTemplateAlignment(source: HTMLElement, copy: HTMLElement) {
   });
 }
 
-function groupTrailingContentWithClosingSection(contract: HTMLElement) {
-  const closing = contract.querySelector<HTMLElement>(".c21-contract-closing,[data-c21-closing]");
-  if (!closing) return;
-
-  closing.classList.add("c21-pdf-closing-block");
-  while (closing.nextSibling) closing.appendChild(closing.nextSibling);
-}
-
 function preparePdfContractAlignment(contract: HTMLElement) {
   const normalizedText = (element: HTMLElement) => (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
   const textBlocks = Array.from(contract.querySelectorAll<HTMLElement>(
@@ -293,10 +285,6 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             break-inside: avoid !important;
             page-break-inside: avoid !important;
           }
-          .c21-pdf-export .c21-pdf-closing-block {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
           .c21-pdf-export .c21-print-document p,
           .c21-pdf-export .c21-print-document li,
           .c21-pdf-export .c21-print-document td,
@@ -342,7 +330,6 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
         pdfMain = main as HTMLElement;
         const sourceMain = sourceDocument.body.querySelector<HTMLElement>(".c21-print-document");
         if (sourceMain) preserveTemplateAlignment(sourceMain, pdfMain);
-        groupTrailingContentWithClosingSection(pdfMain);
         pdfRoot.appendChild(pdfMain);
       } else {
         if (!bodyRef.current || !styleRef.current) throw new Error("La vista previa Word todavía no está lista.");
@@ -381,7 +368,7 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
 
       const scale = Math.max(1, Math.min(2, Math.sqrt(24_000_000 / Math.max(1, pdfRoot.scrollWidth * pdfRoot.scrollHeight))));
       const options = {
-        margin: [26, 0, 20, 0] as [number, number, number, number],
+        margin: [22, 0, 20, 0] as [number, number, number, number],
         filename: `contrato-${contractId.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf`,
         image: { type: "jpeg" as const, quality: 0.98 },
         html2canvas: {
@@ -403,10 +390,10 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
         pagebreak: {
           mode: ["css", "legacy"],
+          before: [".c21-contract-closing", "[data-c21-closing]"],
           avoid: [
             "p", "li", "tr", "img", "h1", "h2", "h3", "h4", "h5", "h6",
             ".c21-contract-closing", "[data-c21-closing]",
-            ".c21-pdf-closing-block",
             ".c21-contract-signatures", "[data-c21-signatures]",
           ],
         },
@@ -422,7 +409,7 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
           const width = Math.min(maxWidth, 11 * logo.aspectRatio);
           const height = width / logo.aspectRatio;
           const x = logo.side === "left" ? 20 : pageWidth - 20 - width;
-          pdf.addImage(logo.data, "PNG", x, 8, width, height);
+          pdf.addImage(logo.data, "PNG", x, 7, width, height);
         }
       }
       await worker.save();
