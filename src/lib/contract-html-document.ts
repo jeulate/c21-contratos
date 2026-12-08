@@ -90,7 +90,7 @@ ${styles}
   .c21-print-document {
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
-    padding: 18mm 20mm;
+    padding: 26mm 20mm 20mm;
   }
   .c21-print-document > .c21-print-header {
     display: flex !important;
@@ -98,7 +98,7 @@ ${styles}
     opacity: 1 !important;
     position: fixed !important;
     z-index: 2 !important;
-    top: 4mm !important;
+    top: 8mm !important;
     right: 20mm !important;
     left: 20mm !important;
     height: 10mm !important;

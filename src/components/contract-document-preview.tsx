@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { renderAsync } from "docx-preview";
+import { preparePdfContractAlignment } from "@/lib/contract-pdf-alignment";
 
 function scopePdfSelector(selector: string) {
   const parts = selector.split(",").map((part) => {
@@ -49,85 +50,6 @@ function preserveTemplateAlignment(source: HTMLElement, copy: HTMLElement) {
       copiedElements[index].classList.add("c21-pdf-template-centered");
     }
   });
-}
-
-function preparePdfContractAlignment(contract: HTMLElement) {
-  const normalizedText = (element: HTMLElement) => (element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
-  const textBlocks = Array.from(contract.querySelectorAll<HTMLElement>(
-    "h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,div",
-  )).filter((element) => {
-    if (element.tagName !== "DIV") return true;
-    const containsTextBlock = element.querySelector("h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote");
-    const hasDirectText = Array.from(element.childNodes).some(
-      (node) => node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()),
-    );
-    return !containsTextBlock || hasDirectText;
-  });
-
-  const title = textBlocks.find((element) =>
-    /^CONTRATO\b/i.test(normalizedText(element)) && normalizedText(element).length < 180,
-  );
-  title?.classList.add("c21-pdf-contract-title");
-
-  const explicitSignatureBlocks = contract.querySelectorAll<HTMLElement>(
-    ".c21-contract-signatures,[data-c21-signatures]",
-  );
-  explicitSignatureBlocks.forEach((element) => element.classList.add("c21-pdf-signature-block"));
-
-  const hasExplicitSignatures = explicitSignatureBlocks.length > 0;
-  if (!hasExplicitSignatures) {
-    const isRoleLabel = (element: HTMLElement) =>
-      /^(?:EL|LA)\s+(?:PROPIETARIO|PROPIETARIA|ASESOR|ASESORA)\s*[:.-]?\s*_*$/i.test(normalizedText(element));
-    const roleLabels = textBlocks.filter(isRoleLabel);
-    const signatureStart = roleLabels.at(0);
-
-    if (signatureStart) {
-      const signatureIndex = textBlocks.indexOf(signatureStart);
-      for (const element of textBlocks.slice(signatureIndex)) {
-        element.classList.add("c21-pdf-signature-block");
-      }
-      const dateBlock = textBlocks.slice(0, signatureIndex).reverse().find((element) =>
-        /\b\d{1,2}\s+de\s+[a-záéíóú]+\s+de\s+\d{4}\b/i.test(normalizedText(element)),
-      );
-      dateBlock?.classList.add("c21-pdf-signature-block");
-
-      const isSignatureRule = (element: HTMLElement) => {
-        const text = normalizedText(element);
-        if (/^[_\u2014\u2013\-\s]{3,}$/.test(text) || element.querySelector("hr")) return true;
-        const elements = [element, ...Array.from(element.querySelectorAll<HTMLElement>("*"))];
-        return elements.some((candidate) => {
-          const style = candidate.ownerDocument.defaultView?.getComputedStyle(candidate);
-          return Boolean(style && style.borderBottomStyle !== "none" && Number.parseFloat(style.borderBottomWidth) > 0);
-        });
-      };
-
-      for (const label of roleLabels) {
-        const labelRow = label.closest("tr");
-        const table = label.closest("table");
-        if (labelRow && table) {
-          const rows = Array.from(table.querySelectorAll("tr"));
-          const labelRowIndex = rows.indexOf(labelRow);
-          const ruleRow = rows.slice(labelRowIndex + 1, labelRowIndex + 4).find((row) => {
-            const cells = Array.from(row.querySelectorAll<HTMLElement>("td,th"));
-            const hasRule = cells.some(isSignatureRule);
-            return hasRule && cells.length > 0 && cells.every((cell) => !normalizedText(cell) || isSignatureRule(cell));
-          });
-          const rowParent = labelRow.parentElement;
-          if (ruleRow && rowParent && rowParent === ruleRow.parentElement) {
-            ruleRow.classList.add("c21-pdf-signature-block");
-            rowParent.insertBefore(ruleRow, labelRow);
-          }
-          continue;
-        }
-
-        const labelParent = label.parentElement;
-        const followingRule = labelParent && Array.from(labelParent.children)
-          .slice(Array.from(labelParent.children).indexOf(label) + 1)
-          .find((element): element is HTMLElement => isSignatureRule(element as HTMLElement));
-        if (labelParent && followingRule) labelParent.insertBefore(followingRule, label);
-      }
-    }
-  }
 }
 
 export function ContractDocumentPreview({ contractId, canDownload = true, canZoom = false }: { contractId: string; canDownload?: boolean; canZoom?: boolean }) {
@@ -247,6 +169,24 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
     let pdfMain: HTMLElement | null = null;
     const headerLogos: Array<{ data: string; side: "left" | "right"; aspectRatio: number }> = [];
     try {
+      if (htmlDocument) {
+        const response = await fetch(`/api/contratos/${contractId}/pdf`, { cache: "no-store" });
+        if (!response.ok) throw new Error(await response.text());
+        const pdfBlob = await response.blob();
+        if (pdfBlob.size > 1_000_000) {
+          throw new Error("El PDF generado supera el límite de 1 MB y se canceló la descarga.");
+        }
+        const objectUrl = URL.createObjectURL(pdfBlob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = `contrato-${contractId.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+        return;
+      }
+
       const html2pdf = (await import("html2pdf.js")).default;
       pdfRoot = document.createElement("div");
       pdfRoot.className = "c21-pdf-export";
@@ -278,6 +218,16 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             text-align: justify !important;
             overflow: visible !important;
           }
+          .c21-pdf-export .c21-contract-signatures,
+          .c21-pdf-export [data-c21-signatures] {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+          .c21-pdf-export .c21-contract-closing,
+          .c21-pdf-export [data-c21-closing] {
+            break-inside: auto !important;
+            page-break-inside: auto !important;
+          }
           .c21-pdf-export .c21-print-document p,
           .c21-pdf-export .c21-print-document li,
           .c21-pdf-export .c21-print-document td,
@@ -287,8 +237,6 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             text-align: justify !important;
             margin-block-start: 0 !important;
             margin-block-end: 1.5em !important;
-            break-inside: avoid-page !important;
-            page-break-inside: avoid !important;
             orphans: 3;
             widows: 3;
           }
@@ -299,8 +247,6 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
           .c21-pdf-export .c21-print-document h5,
           .c21-pdf-export .c21-print-document h6 {
             line-height: 1.5 !important;
-            break-after: avoid-page !important;
-            page-break-after: avoid !important;
           }
           .c21-pdf-export .c21-print-document .c21-pdf-template-centered,
           .c21-pdf-export .c21-print-document .c21-pdf-template-centered * {
@@ -345,27 +291,44 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
       if (htmlDocument) {
         for (const image of Array.from(pdfRoot.querySelectorAll<HTMLImageElement>(".c21-print-header img"))) {
           if (!image.complete || image.naturalWidth === 0 || image.naturalHeight === 0) continue;
+          const side = image.classList.contains("c21-print-header__right") ? "right" : "left";
+          const maxLogoWidth = side === "right" ? 150 : 360;
+          const maxLogoHeight = 120;
+          const resizeFactor = Math.min(1, maxLogoWidth / image.naturalWidth, maxLogoHeight / image.naturalHeight);
           const canvas = document.createElement("canvas");
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * resizeFactor));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * resizeFactor));
           const context = canvas.getContext("2d");
           if (!context) continue;
-          context.drawImage(image, 0, 0);
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
           headerLogos.push({
-            data: canvas.toDataURL("image/png"),
-            side: image.classList.contains("c21-print-header__right") ? "right" : "left",
+            data: canvas.toDataURL("image/jpeg", 0.72),
+            side,
             aspectRatio: image.naturalWidth / image.naturalHeight,
           });
         }
       }
 
-      const scale = Math.max(1, Math.min(2, Math.sqrt(24_000_000 / Math.max(1, pdfRoot.scrollWidth * pdfRoot.scrollHeight))));
-      const options = {
+      const pageHeightPx = Math.floor(((297 - 22 - 20) * 96) / 25.4);
+      const rootTop = pdfRoot.getBoundingClientRect().top;
+      const closingElement = pdfMain?.querySelector<HTMLElement>(".c21-contract-closing,[data-c21-closing]");
+      const breakElements = Array.from(pdfMain?.querySelectorAll<HTMLElement>(".page-break") ?? []);
+      if (closingElement) breakElements.push(closingElement);
+      for (const element of new Set(breakElements)) {
+        const top = element.getBoundingClientRect().top - rootTop;
+        const offset = ((top % pageHeightPx) + pageHeightPx) % pageHeightPx;
+        if (offset > 4 && offset < pageHeightPx - 4) element.dataset.c21PdfBreakBefore = "true";
+      }
+      const pageBreakBefore = pdfMain?.querySelector('[data-c21-pdf-break-before="true"]')
+        ? ['[data-c21-pdf-break-before="true"]']
+        : [];
+      const baseOptions = {
         margin: [22, 0, 20, 0] as [number, number, number, number],
         filename: `contrato-${contractId.replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
+        image: { type: "jpeg" as const, quality: 0.5 },
         html2canvas: {
-          scale,
           useCORS: true,
           allowTaint: false,
           backgroundColor: "#ffffff",
@@ -380,24 +343,47 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             clonedRoot.style.zIndex = "auto";
           },
         },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
-        pagebreak: { mode: ["css", "legacy"], avoid: ["p", "li", "tr", "img", "h1", "h2", "h3", "h4", "h5", "h6"] },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const, compress: true },
+        pagebreak: {
+          mode: ["legacy"],
+          before: pageBreakBefore,
+        },
       };
-      const worker = html2pdf().set(options).from(pdfRoot);
-      await worker.toPdf();
-      const pdf = await worker.get("pdf");
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
-        pdf.setPage(page);
-        for (const logo of headerLogos) {
-          const maxWidth = logo.side === "left" ? 46 : 12;
-          const width = Math.min(maxWidth, 11 * logo.aspectRatio);
-          const height = width / logo.aspectRatio;
-          const x = logo.side === "left" ? 20 : pageWidth - 20 - width;
-          pdf.addImage(logo.data, "PNG", x, 7, width, height);
+      const compressionProfiles = [
+        { scale: 1, quality: 0.5 },
+        { scale: 0.85, quality: 0.4 },
+        { scale: 0.7, quality: 0.3 },
+        { scale: 0.55, quality: 0.2 },
+      ];
+      const maxPdfBytes = 1_000_000;
+      let lastPdfBytes = 0;
+      for (const profile of compressionProfiles) {
+        const worker = html2pdf().set({
+          ...baseOptions,
+          image: { type: "jpeg" as const, quality: profile.quality },
+          html2canvas: { ...baseOptions.html2canvas, scale: profile.scale },
+        }).from(pdfRoot);
+        await worker.toPdf();
+        const pdf = await worker.get("pdf");
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+          pdf.setPage(page);
+          for (const logo of headerLogos) {
+            const maxWidth = logo.side === "left" ? 46 : 12;
+            const width = Math.min(maxWidth, 11 * logo.aspectRatio);
+            const height = width / logo.aspectRatio;
+            const x = logo.side === "left" ? 20 : pageWidth - 20 - width;
+            pdf.addImage(logo.data, "JPEG", x, 7, width, height);
+          }
+        }
+        const blob = pdf.output("blob") as Blob;
+        lastPdfBytes = blob.size;
+        if (blob.size <= maxPdfBytes) {
+          pdf.save(baseOptions.filename);
+          return;
         }
       }
-      await worker.save();
+      throw new Error(`El PDF pesa ${(lastPdfBytes / (1024 * 1024)).toFixed(2)} MB incluso con la compresión máxima. Se canceló la descarga para respetar el límite de 1 MB.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo generar el archivo PDF.");
     } finally {
