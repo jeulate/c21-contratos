@@ -20,9 +20,11 @@ const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 export function ContractEvidenceUploader({
   sessionId,
   onChange,
+  existingCount = 0,
 }: {
   sessionId: string;
   onChange: (ids: string[], uploading: boolean) => void;
+  existingCount?: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const requests = useRef(new Map<string, XMLHttpRequest>());
@@ -87,7 +89,7 @@ export function ContractEvidenceUploader({
   function acceptFiles(fileList: FileList | File[]) {
     setSelectionError("");
     const selected = Array.from(fileList);
-    const room = MAX_CONTRACT_EVIDENCE_IMAGES - items.length;
+    const room = MAX_CONTRACT_EVIDENCE_IMAGES - existingCount - items.length;
     if (room <= 0) {
       setSelectionError(`Puedes adjuntar hasta ${MAX_CONTRACT_EVIDENCE_IMAGES} imágenes.`);
       return;
@@ -162,8 +164,8 @@ export function ContractEvidenceUploader({
             Adjunta al menos {MIN_CONTRACT_EVIDENCE_IMAGES} imágenes. Se comprimen automáticamente a un máximo de 1 MB cada una.
           </p>
         </div>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${uploadedCount >= MIN_CONTRACT_EVIDENCE_IMAGES ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" : "bg-amber-100 text-amber-900 dark:bg-gold-500/15 dark:text-gold-100"}`}>
-          {uploadedCount} / {MIN_CONTRACT_EVIDENCE_IMAGES} mínimo · {items.length}/{MAX_CONTRACT_EVIDENCE_IMAGES} seleccionadas
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${existingCount + uploadedCount >= MIN_CONTRACT_EVIDENCE_IMAGES ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" : "bg-amber-100 text-amber-900 dark:bg-gold-500/15 dark:text-gold-100"}`}>
+          {existingCount + uploadedCount} / {MIN_CONTRACT_EVIDENCE_IMAGES} mínimo · {existingCount + items.length}/{MAX_CONTRACT_EVIDENCE_IMAGES} seleccionadas
         </span>
       </div>
 
@@ -179,7 +181,7 @@ export function ContractEvidenceUploader({
         </span>
         <p className="mt-3 text-sm font-semibold text-ink dark:text-white">Arrastra y suelta tus imágenes aquí</p>
         <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">JPG, PNG o WebP · máximo 50 MB por imagen original; se convierte a WebP antes de subirla</p>
-        <button type="button" className="btn-ghost mt-4" onClick={() => inputRef.current?.click()} disabled={items.length >= MAX_CONTRACT_EVIDENCE_IMAGES}>Seleccionar imágenes</button>
+        <button type="button" className="btn-ghost mt-4" onClick={() => inputRef.current?.click()} disabled={existingCount + items.length >= MAX_CONTRACT_EVIDENCE_IMAGES}>Seleccionar imágenes</button>
         <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={handleSelection} />
       </div>
 
