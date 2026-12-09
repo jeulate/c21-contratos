@@ -191,7 +191,7 @@ export async function createContract(
   return c;
 }
 
-export async function updateContract(id: string, input: ContractInput, by: string) {
+export async function updateContract(id: string, input: ContractInput, by: string, options?: { evidencias?: ContractEvidence[] }) {
   const prev = await getContract(id);
   if (!prev) throw new Error("Contrato no encontrado");
   const changes: string[] = [];
@@ -222,11 +222,15 @@ export async function updateContract(id: string, input: ContractInput, by: strin
 
     changes.push(String(k));
   });
+  if (options?.evidencias && JSON.stringify(prev.evidencias ?? []) !== JSON.stringify(options.evidencias)) {
+    changes.push("imágenes de respaldo");
+  }
   if (!changes.length) return prev;
   const now = new Date().toISOString();
   const next: Contract = {
     ...prev,
     ...input,
+    ...(options?.evidencias ? { evidencias: options.evidencias } : {}),
     updatedAt: now,
     updatedBy: by,
     history: [...prev.history, { at: now, by, changes: changes.map((c) => `Editó ${c}`) }].slice(-50),

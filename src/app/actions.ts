@@ -20,7 +20,7 @@ import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { isContractValidityUnit, validityInWords } from "@/lib/contract-validity";
 import type { ContractFormOptions, CountryCallingCode } from "@/lib/contract-form-option-defaults";
 import { validateHtmlTemplateMarkers } from "@/lib/contract-html-document";
-import { deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto, saveClosureReceipt, deleteClosureReceipt, MAX_CONTRACT_EVIDENCE_BYTES } from "@/lib/contract-evidence";
+import { deleteContractEvidenceFile, deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto, saveClosureReceipt, deleteClosureReceipt, MAX_CONTRACT_EVIDENCE_BYTES } from "@/lib/contract-evidence";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
@@ -174,20 +174,75 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
     if (!current || (!isStaff(session) && current.asesor !== session.username)) return { error: "Sin permiso" };
     if (current.estado === "anulado") return { error: "Este contrato fue anulado y ya no se puede editar." };
     if (session.role === "asesor" && current.estado === "firmado") return { error: "Este contrato ya fue aprobado y firmado por Legal; no se puede modificar." };
-    await updateContract(id, {
-      ...input,
-      moneda: current.moneda,
-      monedaNombre: current.monedaNombre,
-      monedaSingular: current.monedaSingular,
-      monedaSimbolo: current.monedaSimbolo,
-      ...(session.role === "asesor" ? { estado: current.estado } : {}),
-    }, session.username);
+    if (session.role === "asesor" && current.estado !== "observado") return { error: "Solo puedes editar el contrato cuando Legal o Administración lo haya observado." };
+    let updatedEvidence: typeof current.evidencias;
+    let removedEvidence: NonNullable<typeof current.evidencias> = [];
+    let finalizedEvidence: NonNullable<typeof current.evidencias> = [];
+    if (session.role === "asesor" && current.estado === "observado") {
+      const existingEvidence = current.evidencias ?? [];
+      let retainedIds: string[];
+      let addedIds: string[];
+      try {
+        const retainedValue = JSON.parse(String(fd.get("retainedEvidenceIds") ?? JSON.stringify(existingEvidence.map((item) => item.id)))) as unknown;
+        const addedValue = JSON.parse(String(fd.get("evidenceIds") ?? "[]")) as unknown;
+        if (!Array.isArray(retainedValue) || retainedValue.some((value) => typeof value !== "string") || !Array.isArray(addedValue) || addedValue.some((value) => typeof value !== "string")) throw new Error();
+        retainedIds = retainedValue;
+        addedIds = addedValue;
+      } catch {
+        return { error: "No se pudo verificar la selección de imágenes. Vuelve a revisar los respaldos." };
+      }
+      const existingById = new Map(existingEvidence.map((item) => [item.id, item]));
+      if (new Set(retainedIds).size !== retainedIds.length || retainedIds.some((evidenceId) => !existingById.has(evidenceId))) {
+        return { error: "La selección de imágenes existentes no es válida. Recarga el contrato y vuelve a intentarlo." };
+      }
+      if (new Set(addedIds).size !== addedIds.length || addedIds.some((evidenceId) => !isEvidenceIdentifier(evidenceId) || existingById.has(evidenceId))) {
+        return { error: "La lista de imágenes nuevas contiene identificadores inválidos." };
+      }
+      const totalEvidenceCount = retainedIds.length + addedIds.length;
+      if (totalEvidenceCount < MIN_CONTRACT_EVIDENCE_IMAGES || totalEvidenceCount > MAX_CONTRACT_EVIDENCE_IMAGES) {
+        return { error: `El contrato debe conservar entre ${MIN_CONTRACT_EVIDENCE_IMAGES} y ${MAX_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo.` };
+      }
+      removedEvidence = existingEvidence.filter((item) => !retainedIds.includes(item.id));
+      const retainedEvidence = retainedIds.map((evidenceId) => existingById.get(evidenceId)!);
+      if (addedIds.length) {
+        const evidenceSessionId = String(fd.get("evidenceSessionId") ?? "");
+        if (!isEvidenceIdentifier(evidenceSessionId)) return { error: "La sesión de carga de imágenes venció. Vuelve a cargarlas." };
+        try {
+          finalizedEvidence = await finalizeStagedContractEvidence(session.officeId!, session.username, evidenceSessionId, id, addedIds, {
+            minImages: 1,
+            maxImages: MAX_CONTRACT_EVIDENCE_IMAGES - retainedEvidence.length,
+          });
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : "No se pudieron asociar las imágenes nuevas al contrato." };
+        }
+        finalizedEvidence = finalizedEvidence.map((evidence) => ({ ...evidence, uploadedBy: session.username, uploadedByName: session.name }));
+      }
+      updatedEvidence = [...retainedEvidence, ...finalizedEvidence];
+    }
+    try {
+      await updateContract(id, {
+        ...input,
+        moneda: current.moneda,
+        monedaNombre: current.monedaNombre,
+        monedaSingular: current.monedaSingular,
+        monedaSimbolo: current.monedaSimbolo,
+        ...(session.role === "asesor" ? { estado: current.estado } : {}),
+      }, session.username, updatedEvidence ? { evidencias: updatedEvidence } : undefined);
+    } catch (error) {
+      if (finalizedEvidence.length) await Promise.all(finalizedEvidence.map((evidence) => deleteContractEvidenceFile(session.officeId!, session.username, id, evidence).catch(() => undefined)));
+      return { error: error instanceof Error ? error.message : "No se pudo guardar el contrato." };
+    }
+    const cleanupResults = await Promise.allSettled(removedEvidence.map((evidence) => deleteContractEvidenceFile(session.officeId!, session.username, id, evidence)));
+    const cleanupFailed = cleanupResults.some((result) => result.status === "rejected");
+    if (cleanupFailed) console.error(`No se pudieron eliminar todas las imágenes retiradas del contrato ${id} en el almacenamiento.`);
     if (session.role === "asesor" && current.estado === "observado") {
       await changeContractState(id, "revision", session.username, "El asesor guardó los cambios y reenvió el contrato para revisión legal.");
     }
     revalidatePath("/contratos");
     revalidatePath(`/contratos/${id}`);
-    return { ok: current.estado === "observado" && session.role === "asesor" ? "Cambios guardados y contrato reenviado a revisión legal" : "Cambios guardados" };
+    return { ok: current.estado === "observado" && session.role === "asesor"
+      ? cleanupFailed ? "Cambios guardados y contrato reenviado. Administración deberá revisar la limpieza de imágenes retiradas." : "Cambios guardados y contrato reenviado a revisión legal."
+      : "Cambios guardados" };
   }
   const configuredCurrency = await getContractCurrency(parsed.data.tipo);
   const advisorsCanChangeCurrency = await getAdvisorCurrencyChangeAllowed();
@@ -229,7 +284,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
     await removeContractEvidenceFiles(session.officeId!, session.username, newContractId);
     return { error: "No se pudo guardar el contrato. Las imágenes no se asociaron." };
   }
-  redirect(`/contratos/${created.id}`);
+  redirect(`/contratos/${created.id}?enviado=1`);
   });
 }
 export async function saveEnabledContractTypesAction(_: FormState, fd: FormData): Promise<FormState> {
