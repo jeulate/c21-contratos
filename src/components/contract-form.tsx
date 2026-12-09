@@ -202,7 +202,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
       <section className="rounded-xl border border-gold-200 bg-gold-50/40 p-4 dark:border-carbon-700 dark:bg-carbon-950/40">
         <div className="mb-4 flex items-center gap-3"><SectionIcon type="amount" /><div>
           <h2 className="text-sm font-semibold text-ink dark:text-white">Monto y condiciones</h2>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">La divisa la define el administrador. El monto en palabras se completa desde el importe numérico.</p>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{canChangeCurrency ? "Selecciona la divisa que corresponde al contrato. El monto en palabras se completa desde el importe numérico." : "La divisa la define el administrador. El monto en palabras se completa desde el importe numérico."}</p>
         </div></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
