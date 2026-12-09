@@ -21,7 +21,7 @@ export default async function ClosuresPage() {
     const closures = await listClosures();
     if (session.role === "asesor") {
       const ownClosures = closures.filter((closure) => closure.registeredBy === session.username);
-      return <div className="space-y-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">Mis declaratorias</p><h2 className="mt-2 text-xl font-semibold">Estado de mis cierres</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Consulta la revisión y corrige los cierres observados por Administración.</p></div><ClosureManagement closures={ownClosures} canManage={false} canCorrect canExport={false} currentUsername={session.username} /></div>;
+      return <div className="space-y-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">Mis declaratorias</p><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Consulta la revisión y corrige los cierres observados por Administración.</p></div><ClosureManagement closures={ownClosures} canManage={false} canCorrect canExport={false} currentUsername={session.username} /></div>;
     }
     return <ClosureManagement closures={closures} canManage />;
   });
