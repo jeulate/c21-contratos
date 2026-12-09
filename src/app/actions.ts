@@ -622,15 +622,19 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       propertyTitle: z.string().trim().max(160).optional(),
       propertyUrl: z.string().trim().url("La URL del inmueble no es válida.").max(500).optional().or(z.literal("")),
       transactionType: z.enum(["VENTA", "ALQUILER", "ANTICRÉTICO"]),
+      transactionCurrency: z.enum(["BOB", "USD"]),
       transactionAmount: z.coerce.number().finite().positive("El monto debe ser mayor a cero."),
       exchangeRate: z.preprocess((value) => value === "" || value === undefined ? "1" : value, z.coerce.number().finite().positive("El tipo de cambio debe ser mayor a cero.").max(1_000_000, "El tipo de cambio supera el límite permitido.")),
-      ownerName: z.string().trim().min(2, "Indica el nombre del propietario.").max(120),
-      ownerPhone: z.string().trim().min(5, "Indica el teléfono del propietario.").max(40),
-      clientName: z.string().trim().min(2, "Indica el nombre del cliente.").max(120),
-      clientPhone: z.string().trim().min(5, "Indica el teléfono del cliente.").max(40),
+      ownerName: z.string().trim().max(120).optional().default(""),
+      ownerPhone: z.string().trim().max(40).optional().default(""),
+      clientName: z.string().trim().max(120).optional().default(""),
+      clientPhone: z.string().trim().max(40).optional().default(""),
       exclusive: z.enum(["si", "no"]).transform((value) => value === "si"),
     }).safeParse(Object.fromEntries(fd));
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos del cierre." };
+    if (parsed.data.transactionCurrency === "USD" && !String(fd.get("exchangeRate") ?? "").trim()) return { error: "Indica el tipo de cambio aplicado a la operación en dólares." };
+    if ((parsed.data.registrationRole === "CAPTADOR" || parsed.data.registrationRole === "AMBOS") && (!parsed.data.ownerName || !parsed.data.ownerPhone)) return { error: "Completa el nombre y teléfono del propietario para el rol de captador." };
+    if ((parsed.data.registrationRole === "COLOCADOR" || parsed.data.registrationRole === "AMBOS") && (!parsed.data.clientName || !parsed.data.clientPhone)) return { error: "Completa el nombre y teléfono del cliente para el rol de colocador." };
     if (!isRealISODate(parsed.data.closingDate)) return { error: "La fecha del cierre no es válida." };
     if (parsed.data.propertyUrl && !/^https:\/\//i.test(parsed.data.propertyUrl)) return { error: "La URL de la propiedad debe comenzar con https://." };
     if (parsed.data.registrationRole === "CAPTADOR" && (parsed.data.captadorUsername !== session.username || parsed.data.captadorExternal)) return { error: "Si declaras como captador, debes figurar en ese rol con tu propio usuario." };
@@ -660,7 +664,7 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       const usesTeamCommission = Boolean(assignedTeam && assignedTeam.leaderUsername !== session.username);
       if (usesTeamCommission && category.teamOfficePercent + category.teamLeaderPercent <= 0) return { error: "Los porcentajes de comisión Team de tu categoría aún no están configurados. Contacta a Administración." };
       const commission = calculateClosureCommission({
-        amount: parsed.data.transactionAmount * parsed.data.exchangeRate,
+        amount: parsed.data.transactionAmount * (parsed.data.transactionCurrency === "USD" ? parsed.data.exchangeRate : 1),
         transactionType: verifiedTransactionType,
         sameAdvisor: !parsed.data.captadorExternal && !parsed.data.colocadorExternal && parsed.data.captadorUsername === parsed.data.colocadorUsername,
         nationalPercent: closureSettings.nationalOfficePercent!,
@@ -693,10 +697,12 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       const {
         captadorExternalName, captadorExternalOffice, captadorExternalPhone,
         colocadorExternalName, colocadorExternalOffice, colocadorExternalPhone,
+        transactionCurrency, exchangeRate,
         ...declarationData
       } = parsed.data;
       await createClosure({
         ...declarationData,
+        exchangeRate: transactionCurrency === "USD" ? exchangeRate : 1,
         propertyId: property.id,
         propertyAddress: property.direccion ?? "Dirección no publicada en C21",
         propertyType: property.tipoInmueble ?? "No especificado",

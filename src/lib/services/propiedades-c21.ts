@@ -5,6 +5,8 @@ export interface PropiedadC21 {
   direccion?: string;
   tipoInmueble?: string;
   tipoOperacion?: "VENTA" | "ALQUILER" | "ANTICRÉTICO";
+  precio?: string;
+  moneda?: string;
 }
 
 function decodeHtml(value: string) {
@@ -67,6 +69,8 @@ export async function buscarPropiedadPorId(id: string): Promise<PropiedadC21 | n
     const direccion = extraerMetaContent(html, "direccion") ?? extraerMetaContent(html, "og:street-address");
     const tipoInmueble = extraerMetaContent(html, "tipoInmueble") ?? extraerMetaContent(html, "tipo");
     const tipoOperacion = normalizarTipoOperacion(extraerMetaContent(html, "tipoOperacion"));
+    const precio = extraerMetaContent(html, "precio") ?? extraerMetaContent(html, "price") ?? extraerMetaContent(html, "precioVenta");
+    const moneda = extraerMetaContent(html, "moneda") ?? extraerMetaContent(html, "currency") ?? extraerMetaContent(html, "monedaPrecio");
 
     return {
       id,
@@ -75,6 +79,8 @@ export async function buscarPropiedadPorId(id: string): Promise<PropiedadC21 | n
       ...(direccion ? { direccion } : {}),
       ...(tipoInmueble ? { tipoInmueble } : {}),
       ...(tipoOperacion ? { tipoOperacion } : {}),
+      ...(precio ? { precio } : {}),
+      ...(moneda ? { moneda } : {}),
     };
   } catch {
     return null;
