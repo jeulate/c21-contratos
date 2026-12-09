@@ -8,6 +8,7 @@ import { ContractDocumentPreview } from "@/components/contract-document-preview"
 import { ContractEvidenceGallery } from "@/components/contract-evidence-gallery";
 import { SignedContractEvidenceUploader } from "@/components/signed-contract-evidence-uploader";
 import { ContractDetailsSummary } from "@/components/contract-details-summary";
+import { ContractSubmissionConfirmation } from "@/components/contract-submission-confirmation";
 import { getContractFormOptions } from "@/lib/contract-form-options";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { formatBoliviaDateTime } from "@/lib/format-date-time";
@@ -21,12 +22,12 @@ function formatObservationMessage(message: string) {
     .trim();
 }
 
-export default async function ContratoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ContratoPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ enviado?: string }> }) {
   const s = await requireSession();
   return withSessionTenant(s, async () => {
   const staff = isStaff(s);
   const canReview = canReviewContracts(s);
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c || (!isStaff(s) && c.asesor !== s.username)) notFound();
   const [formOptions, currencyCatalog] = await Promise.all([getContractFormOptions(), getCurrencyCatalog()]);
@@ -38,6 +39,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
   }] : [];
   return (
     <div className="mx-auto w-full max-w-none space-y-5">
+      {s.role === "asesor" && query.enviado === "1" && <ContractSubmissionConfirmation contractId={c.id} />}
       {s.role === "asesor" && observations.length > 0 && <section aria-label="Observaciones legales" className="space-y-3">
         {observations.map((observation) => <article key={observation.id} role="alert" className={`rounded-xl border p-4 shadow-sm ${observation.resolvedAt ? "border-stone-300 bg-stone-50 dark:border-carbon-700 dark:bg-carbon-900" : "border-amber-500 bg-amber-50 dark:border-gold-500/50 dark:bg-gold-500/10"}`}>
           <div className="flex items-start gap-3">
@@ -83,7 +85,9 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
             </section>
             <ContractDetailsSummary contract={c} title="Información aprobada" subtitle="Datos finales del contrato aprobado y firmado por Legal." emphasizeInternalData={isStaff(s)} />
           </div>
-        </> : staff ? <div>
+        </> : s.role === "asesor" && c.estado === "observado" ? <div>
+          <ContractDetailsSummary contract={c} emphasizeInternalData={isStaff(s)} />
+        </div> : staff ? <div>
           <ContractDetailsSummary contract={c} emphasizeInternalData={isStaff(s)} />
         </div> : <>
           <div><ContractDetailsSummary contract={c} emphasizeInternalData={isStaff(s)} /></div>
@@ -100,7 +104,7 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
       {s.role === "asesor" && c.estado === "firmado" && c.evidencias?.length ? <ContractEvidenceGallery contractId={c.id} evidencias={c.evidencias ?? []} /> : null}
       {c.estado === "firmado" && s.role === "asesor" && <SignedContractEvidenceUploader contractId={c.id} existingCount={c.evidenciasFirmadas?.length ?? 0} locked={isSignedEvidenceSubmissionLocked(c)} replacementCount={c.signedEvidenceStatus === "reupload-requested" ? Math.max(c.signedEvidenceReplacementsPending ?? 1, 1) : 0} />}
       {c.estado === "firmado" && c.evidenciasFirmadas?.length ? <ContractEvidenceGallery contractId={c.id} evidencias={c.evidenciasFirmadas ?? []} title="Fotografías del contrato firmado" showUploadDetails canRequestReplacement={s.role === "admin" || s.role === "legal"} /> : null}
-      {s.role === "asesor" && c.estado !== "anulado" && c.estado !== "firmado" && <ContractForm contract={c} currencyCatalog={currencyCatalog} formOptions={formOptions} canManageState={false} />}
+      {s.role === "asesor" && c.estado === "observado" && <ContractForm contract={c} currencyCatalog={currencyCatalog} formOptions={formOptions} canManageState={false} evidenceSessionId={crypto.randomUUID()} />}
       {s.role === "asesor" && c.estado !== "firmado" && c.templateVersionId && <ContractDocumentPreview contractId={c.id} canDownload={false} />}
       {s.role === "asesor" && !c.templateVersionId && <section className="panel p-5">
         <h2 className="text-sm font-semibold text-ink dark:text-white">Vista previa Word</h2>

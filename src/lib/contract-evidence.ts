@@ -367,6 +367,19 @@ export async function removeContractEvidenceFiles(officeId: string, username: st
   await rm(path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId), { recursive: true, force: true });
 }
 
+export async function deleteContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence) {
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) return;
+  const fileName = `${evidence.id}.${extensionFor(evidence.mimeType)}`;
+  const key = `${contractKey(officeId, username, contractId)}/${fileName}`;
+  if (storageMode() === "bunny") {
+    await bunnyDelete(key, true);
+    if (officeId === defaultOfficeId) await bunnyDelete(`contracts/${contractId}/${fileName}`, true);
+    return;
+  }
+  await rm(path.join(evidenceRoot(), "offices", officeId, "advisors", username.toLowerCase(), "contracts", contractId, fileName), { force: true });
+  if (officeId === defaultOfficeId) await rm(path.join(evidenceRoot(), "contracts", contractId, fileName), { force: true });
+}
+
 export async function saveSignedContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence, bytes: Buffer) {
   if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) throw new Error("Identificador de archivo inválido.");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES || bytes.byteLength !== evidence.size) throw new Error("La imagen supera el tamaño permitido o no coincide con los datos declarados.");
