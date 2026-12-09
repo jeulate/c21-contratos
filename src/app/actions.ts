@@ -26,7 +26,7 @@ import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
 import { createOffice, ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername, listOffices, renameOffice, setOfficeClosuresEnabled, updateOfficeSubscription } from "@/lib/offices";
 import { runWithTenantContext } from "@/lib/redis";
-import { createClosure, getClosure, markClosureReviewNotificationAsRead, resubmitObservedClosure as saveObservedClosureCorrection, updateClosureStatus, type Closure, type ClosureEvidence, type ClosureStatus } from "@/lib/closures";
+import { createClosure, getClosure, markClosureReviewNotificationAsRead, resubmitObservedClosure as saveObservedClosureCorrection, updateClosureContactDetails, updateClosureStatus, type Closure, type ClosureEvidence, type ClosureStatus } from "@/lib/closures";
 import { calculateClosureCommission } from "@/lib/closure-commission";
 import { getClosureSettings, isClosureSetupComplete, saveClosureSettings, type ClosureOfficeSettings } from "@/lib/closure-settings";
 import { buscarPropiedadPorId } from "@/lib/services/propiedades-c21";
@@ -852,6 +852,47 @@ export async function changeOfficeClosureStatus(id: string, status: ClosureStatu
   });
 }
 
+export async function updateClosureContactDetailsAction(id: string, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  const parsed = z.object({
+    ownerName: z.string().trim().max(120).optional().default(""),
+    ownerPhone: z.string().trim().max(40).optional().default(""),
+    clientName: z.string().trim().max(120).optional().default(""),
+    clientPhone: z.string().trim().max(40).optional().default(""),
+  }).safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos de propietario y cliente." };
+  if (Boolean(parsed.data.ownerName) !== Boolean(parsed.data.ownerPhone)) return { error: "Completa juntos el nombre y teléfono del propietario, o deja ambos vacíos." };
+  if (Boolean(parsed.data.clientName) !== Boolean(parsed.data.clientPhone)) return { error: "Completa juntos el nombre y teléfono del cliente, o deja ambos vacíos." };
+  const save = async () => {
+    const closure = await getClosure(id);
+    if (!closure) return false;
+    await updateClosureContactDetails(id, parsed.data);
+    return true;
+  };
+  try {
+    if (session.platformAdmin) {
+      for (const office of (await listOffices()).filter((item) => item.closuresEnabled)) {
+        const saved = await runWithTenantContext(office.id, save);
+        if (!saved) continue;
+        revalidatePath("/cierres");
+        revalidatePath(`/cierres/${id}`);
+        return { ok: "Datos de propietario y cliente guardados." };
+      }
+      return { error: "No se encontró el cierre en una oficina con el módulo habilitado." };
+    }
+    if (!session.officeId) return { error: "La sesión no tiene una oficina activa." };
+    const office = await getOffice(session.officeId);
+    if (!office?.closuresEnabled) return { error: "Gestión de cierres no está habilitada para esta oficina." };
+    const saved = await withSessionTenant(session, save);
+    if (!saved) return { error: "No se encontró el cierre en esta oficina." };
+    revalidatePath("/cierres");
+    revalidatePath(`/cierres/${id}`);
+    return { ok: "Datos de propietario y cliente guardados." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudieron guardar los datos de contacto." };
+  }
+}
+
 export async function markClosureReviewNotificationReadAction(id: string) {
   const session = await requireSession(["asesor"]);
   if (session.platformAdmin || !session.officeId) return { error: "No se encontró una oficina activa." };
@@ -872,10 +913,10 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
     closingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Indica una fecha válida."),
     transactionAmount: z.coerce.number().finite().positive("El monto debe ser mayor a cero."),
     exchangeRate: z.preprocess((value) => value === "" || value === undefined ? "1" : value, z.coerce.number().finite().positive("El tipo de cambio debe ser mayor a cero.").max(1_000_000)),
-    ownerName: z.string().trim().min(2, "Indica el nombre del propietario.").max(120),
-    ownerPhone: z.string().trim().min(5, "Indica el teléfono del propietario.").max(40),
-    clientName: z.string().trim().min(2, "Indica el nombre del cliente.").max(120),
-    clientPhone: z.string().trim().min(5, "Indica el teléfono del cliente.").max(40),
+    ownerName: z.string().trim().max(120).optional().default(""),
+    ownerPhone: z.string().trim().max(40).optional().default(""),
+    clientName: z.string().trim().max(120).optional().default(""),
+    clientPhone: z.string().trim().max(40).optional().default(""),
     exclusive: z.enum(["si", "no"]).transform((value) => value === "si"),
   }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos corregidos." };
@@ -883,6 +924,8 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
   return withSessionTenant(session, async () => {
     const closure = await getClosure(parsed.data.closureId);
     if (!closure || closure.registeredBy !== session.username || closure.status !== "observado") return { error: "Este cierre ya no está disponible para corregir." };
+    if ((closure.registrationRole === "CAPTADOR" || closure.registrationRole === "AMBOS") && (!parsed.data.ownerName || !parsed.data.ownerPhone)) return { error: "Completa el nombre y teléfono del propietario para el rol de captador." };
+    if ((closure.registrationRole === "COLOCADOR" || closure.registrationRole === "AMBOS") && (!parsed.data.clientName || !parsed.data.clientPhone)) return { error: "Completa el nombre y teléfono del cliente para el rol de colocador." };
     const settings = await getClosureSettings();
     const advisor = (await listUsers()).find((user) => user.username === session.username);
     const configuredCategory = settings.categories.find((item) => item.id === closure.categoryIdSnapshot) ?? settings.categories.find((item) => item.id === advisor?.closureCategoryId);
@@ -930,10 +973,10 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
         closingDate: parsed.data.closingDate,
         transactionAmount: parsed.data.transactionAmount,
         exchangeRate: parsed.data.exchangeRate,
-        ownerName: parsed.data.ownerName,
-        ownerPhone: parsed.data.ownerPhone,
-        clientName: parsed.data.clientName,
-        clientPhone: parsed.data.clientPhone,
+        ownerName: parsed.data.ownerName || closure.ownerName,
+        ownerPhone: parsed.data.ownerPhone || closure.ownerPhone,
+        clientName: parsed.data.clientName || closure.clientName,
+        clientPhone: parsed.data.clientPhone || closure.clientPhone,
         exclusive: parsed.data.exclusive,
         ...replacementReceipts,
       }, commission);
