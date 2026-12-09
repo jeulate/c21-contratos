@@ -106,15 +106,66 @@ export default async function ContratoPage({ params }: { params: Promise<{ id: s
         <h2 className="text-sm font-semibold text-ink dark:text-white">Vista previa Word</h2>
         <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Este contrato fue creado antes de asignar una plantilla Word versionada. Los contratos nuevos de los modelos de exclusividad guardarán su versión de plantilla.</p>
       </section>}
-      <section className="panel p-5 sm:p-6">
-        <h2 className="mb-4 text-sm font-semibold text-ink dark:text-white">Historial de cambios</h2>
-        <ul className="space-y-3 text-sm text-ink-soft dark:text-carbon-300">
-          {[...c.history].reverse().map((h, i) => (
-            <li key={i} className="whitespace-pre-wrap">
-              <span className="tabular-nums text-ink-mute">{formatBoliviaDateTime(h.at)}</span> · {h.by}: {h.changes.join(", ")}
-            </li>
-          ))}
-        </ul>
+      <section className="mt-5 rounded-xl border border-stone-200 p-4 dark:border-carbon-700">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">Historial de envío y revisión</h3>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Fechas y horas en la zona horaria de Bolivia.</p>
+          </div>
+          <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-medium text-ink-mute dark:bg-carbon-800 dark:text-carbon-300">
+            {c.history.length} {c.history.length === 1 ? "registro" : "registros"}
+          </span>
+        </div>
+        <ol className="mt-4 space-y-0">
+          {[...c.history].map((entry, originalIndex) => ({ entry, originalIndex })).reverse().map(({ entry, originalIndex }, index) => {
+            const transition = entry.changes.find((change) => /^Cambió estado de .+ a .+$/i.test(change));
+            const status = transition?.match(/ a (.+)$/i)?.[1]?.trim().toLocaleLowerCase("es");
+            const isInitial = originalIndex === 0;
+            const title = isInitial
+              ? "Contrato enviado a revisión"
+              : status
+                ? `Contrato ${status}`
+                : entry.changes[0] ?? "Contrato actualizado";
+            const badge = isInitial ? "Enviado" : status ? status[0].toLocaleUpperCase("es") + status.slice(1) : "Actualización";
+            const actor = entry.by === c.asesor ? c.asesorNombre : entry.by;
+            const dotStyle = status === "firmado"
+              ? "bg-emerald-500"
+              : status === "observado"
+                ? "bg-amber-500"
+                : status === "anulado"
+                  ? "bg-rose-500"
+                  : "bg-gold-500";
+            const badgeStyle = status === "firmado"
+              ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200"
+              : status === "observado"
+                ? "bg-orange-100 text-orange-900 dark:bg-orange-500/15 dark:text-orange-200"
+                : status === "anulado"
+                  ? "bg-red-100 text-red-900 dark:bg-red-500/15 dark:text-red-200"
+                  : "bg-gold-100 text-gold-900 dark:bg-gold-500/15 dark:text-gold-200";
+            const details = isInitial
+              ? entry.changes.slice(1)
+              : entry.changes.filter((change) => change !== transition && change !== entry.changes[0]);
+
+            return (
+              <li key={`${entry.at}-${index}`} className="relative flex gap-3 pb-5 last:pb-0">
+                <div className="relative flex w-5 shrink-0 justify-center">
+                  <span className={`relative z-10 mt-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white dark:ring-carbon-900 ${dotStyle}`} />
+                  {index < c.history.length - 1 && <span className="absolute top-4 h-full w-px bg-stone-200 dark:bg-carbon-700" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-sm font-semibold">{title}</p>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${badgeStyle}`}>{badge}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">
+                    {actor} · <time dateTime={entry.at}>{formatBoliviaDateTime(entry.at)}</time>
+                  </p>
+                  {details.length > 0 && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-stone-50 p-3 text-xs text-ink dark:bg-carbon-800 dark:text-carbon-200">{details.join("\n")}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </section>
     </div>
   );

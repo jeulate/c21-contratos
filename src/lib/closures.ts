@@ -208,6 +208,17 @@ export async function updateClosureStatus(id: string, status: ClosureStatus, not
   return next;
 }
 
+export async function updateClosureContactDetails(id: string, contacts: Pick<Closure, "ownerName" | "ownerPhone" | "clientName" | "clientPhone">) {
+  const current = await getClosure(id);
+  if (!current) throw new Error("No se encontró la declaratoria de cierre.");
+  if (!["pendiente_revision", "observado"].includes(current.status)) {
+    throw new Error("Los datos solo se pueden completar mientras el cierre esté pendiente u observado.");
+  }
+  const next: Closure = { ...current, ...contacts, updatedAt: new Date().toISOString() };
+  await redis.set(recordKey(id), next);
+  return next;
+}
+
 export function listUnreadClosureReviewNotifications(closures: Closure[], username: string) {
   return closures
     .filter((closure) => closure.registeredBy === username)
