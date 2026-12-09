@@ -147,7 +147,7 @@ export function AppShell({
         </header>
 
         <main className={`mx-auto w-full px-4 py-6 sm:px-6 sm:py-8 ${pathname.startsWith("/plantillas/") ? "max-w-none lg:px-6 lg:py-6" : "max-w-[1600px] lg:px-8 lg:py-9"}`}>
-          {!(user.role === "asesor" && pathname === "/dashboard") && (
+          {!(user.role === "asesor" && (pathname === "/dashboard" || pathname === "/cierres")) && (
             <div className="mb-6 sm:mb-8">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold-700 dark:text-gold-300">Century 21 · Gestión</p>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-[28px]">{pageTitle}</h1>
