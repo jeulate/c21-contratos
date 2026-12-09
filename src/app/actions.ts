@@ -13,7 +13,7 @@ import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATE
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
 import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markAdvisorReviewNotificationAsRead, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
 import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, getActiveTemplate, getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
-import { deleteCurrencyDefinition, getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
+import { canChooseContractCurrency, deleteCurrencyDefinition, getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
 import { getContractFormOptions, setContractFormOptions } from "@/lib/contract-form-options";
 import { setContractPrintSettings } from "@/lib/contract-print-settings";
 import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
@@ -190,8 +190,8 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
     return { ok: current.estado === "observado" && session.role === "asesor" ? "Cambios guardados y contrato reenviado a revisión legal" : "Cambios guardados" };
   }
   const configuredCurrency = await getContractCurrency(parsed.data.tipo);
-  const advisorCanChangeCurrency = session.role === "asesor" && await getAdvisorCurrencyChangeAllowed();
-  if (!advisorCanChangeCurrency && configuredCurrency !== parsed.data.moneda) return { error: "La divisa del formulario cambió. Recarga la página antes de crear el contrato." };
+  const advisorsCanChangeCurrency = await getAdvisorCurrencyChangeAllowed();
+  if (!canChooseContractCurrency(session.role, advisorsCanChangeCurrency) && configuredCurrency !== parsed.data.moneda) return { error: "La divisa del formulario cambió. Recarga la página antes de crear el contrato." };
   const selectedCurrency = parsed.data.moneda;
   const currencyDefinition = await getCurrencyDefinition(selectedCurrency);
   if (!currencyDefinition?.enabled || currencyDefinition.bobPerUnit === null) return { error: "La divisa seleccionada ya no está activa o no tiene tipo de cambio." };

@@ -1,5 +1,6 @@
 import { redis } from "./redis";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, type Currency } from "./contract-types";
+import type { Role } from "./session";
 
 export type CurrencyDefinition = {
   code: Currency;
@@ -138,6 +139,10 @@ export async function setContractCurrency(type: string, currency: Currency): Pro
 
 export async function getAdvisorCurrencyChangeAllowed(): Promise<boolean> {
   return (await redis.get<boolean>(advisorCurrencyChangeKey)) === true;
+}
+
+export function canChooseContractCurrency(role: Role, advisorsCanChangeCurrency: boolean): boolean {
+  return role === "admin" || role === "administrativo" || (role === "asesor" && advisorsCanChangeCurrency);
 }
 
 export async function setAdvisorCurrencyChangeAllowed(allowed: boolean): Promise<void> {

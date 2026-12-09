@@ -1,6 +1,6 @@
 import { requireSession, withSessionTenant } from "@/lib/auth";
 import { getUser } from "@/lib/users";
-import { getAdvisorCurrencyChangeAllowed, getContractCurrencies, getCurrencyCatalog } from "@/lib/contract-currencies";
+import { canChooseContractCurrency, getAdvisorCurrencyChangeAllowed, getContractCurrencies, getCurrencyCatalog } from "@/lib/contract-currencies";
 import { getContractFormOptions } from "@/lib/contract-form-options";
 import { ContractForm } from "@/components/contract-form";
 import { AdvisorProfileRequiredDialog } from "@/components/advisor-profile-required-dialog";
@@ -15,7 +15,7 @@ export default async function NuevoContrato() {
   const [currencyByType, currencyCatalog, advisorsCanChangeCurrency, formOptions, availableContractTypes] = await Promise.all([getContractCurrencies(), getCurrencyCatalog(), getAdvisorCurrencyChangeAllowed(), getContractFormOptions(), getEnabledContractTypes()]);
   return (
     <div className="mx-auto w-full max-w-none space-y-5">
-      <ContractForm availableContractTypes={availableContractTypes} advisorProfile={user?.advisorProfile} profileSectionTitle={session.role === "asesor" ? "Datos del asesor" : "Datos de la persona responsable"} currencyByType={currencyByType} currencyCatalog={currencyCatalog} canChangeCurrency={session.role === "asesor" && advisorsCanChangeCurrency} formOptions={formOptions} canManageState={false} evidenceSessionId={crypto.randomUUID()} />
+      <ContractForm availableContractTypes={availableContractTypes} advisorProfile={user?.advisorProfile} profileSectionTitle={session.role === "asesor" ? "Datos del asesor" : "Datos de la persona responsable"} currencyByType={currencyByType} currencyCatalog={currencyCatalog} canChangeCurrency={canChooseContractCurrency(session.role, advisorsCanChangeCurrency)} formOptions={formOptions} canManageState={false} evidenceSessionId={crypto.randomUUID()} />
     </div>
   );
   });
