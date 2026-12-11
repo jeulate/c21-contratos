@@ -200,8 +200,12 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
         return { error: "La lista de imágenes nuevas contiene identificadores inválidos." };
       }
       const totalEvidenceCount = retainedIds.length + addedIds.length;
-      if (totalEvidenceCount < MIN_CONTRACT_EVIDENCE_IMAGES || totalEvidenceCount > MAX_CONTRACT_EVIDENCE_IMAGES) {
-        return { error: `El contrato debe conservar entre ${MIN_CONTRACT_EVIDENCE_IMAGES} y ${MAX_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo.` };
+      const retainedImageCount = retainedIds.filter((evidenceId) => existingById.get(evidenceId)?.mimeType.startsWith("image/")).length;
+      if (totalEvidenceCount > MAX_CONTRACT_EVIDENCE_IMAGES) {
+        return { error: `El contrato admite hasta ${MAX_CONTRACT_EVIDENCE_IMAGES} archivos de respaldo.` };
+      }
+      if (retainedImageCount < MIN_CONTRACT_EVIDENCE_IMAGES && addedIds.length === 0) {
+        return { error: `Conserva o adjunta al menos ${MIN_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo. Los PDF son adicionales.` };
       }
       removedEvidence = existingEvidence.filter((item) => !retainedIds.includes(item.id));
       const retainedEvidence = retainedIds.map((evidenceId) => existingById.get(evidenceId)!);
@@ -210,7 +214,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
         if (!isEvidenceIdentifier(evidenceSessionId)) return { error: "La sesión de carga de imágenes venció. Vuelve a cargarlas." };
         try {
           finalizedEvidence = await finalizeStagedContractEvidence(session.officeId!, session.username, evidenceSessionId, id, addedIds, {
-            minImages: 1,
+            minImages: Math.max(0, MIN_CONTRACT_EVIDENCE_IMAGES - retainedImageCount),
             maxImages: MAX_CONTRACT_EVIDENCE_IMAGES - retainedEvidence.length,
           });
         } catch (error) {
@@ -264,7 +268,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   }
   if (!isEvidenceIdentifier(evidenceSessionId)) return { error: "La sesión de carga de imágenes venció. Vuelve a cargar las imágenes." };
   if (evidenceIds.length < MIN_CONTRACT_EVIDENCE_IMAGES || evidenceIds.length > MAX_CONTRACT_EVIDENCE_IMAGES) {
-    return { error: `Adjunta entre ${MIN_CONTRACT_EVIDENCE_IMAGES} y ${MAX_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo antes de crear el contrato.` };
+    return { error: `Adjunta al menos ${MIN_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo y no más de ${MAX_CONTRACT_EVIDENCE_IMAGES} archivos en total.` };
   }
 
   const newContractId = crypto.randomUUID().slice(0, 8);

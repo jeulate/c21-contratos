@@ -1,14 +1,14 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
+import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
 import type { ClosureEvidence } from "./closures";
 
-export { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
+export { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
 
 export type ContractEvidence = {
   id: string;
   fileName: string;
-  mimeType: "image/webp" | "image/jpeg" | "image/png";
+  mimeType: "image/webp" | "image/jpeg" | "image/png" | "application/pdf";
   size: number;
   uploadedAt: string;
   uploadedBy?: string;
@@ -21,8 +21,10 @@ type BunnyDirectoryEntry = { ObjectName?: string; IsDirectory?: boolean; LastCha
 
 const evidenceRoot = () => path.resolve(process.env.CONTRACT_EVIDENCE_DIR ?? path.join(process.cwd(), "storage", "contract-evidence"));
 const safeSegment = (value: string) => /^[a-zA-Z0-9._-]{1,80}$/.test(value) && !value.includes("..");
-const extensionFor = (mimeType: ContractEvidence["mimeType"]) => ({ "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" })[mimeType];
-const supportedMimeTypes: ContractEvidence["mimeType"][] = ["image/webp", "image/jpeg", "image/png"];
+const extensionFor = (mimeType: ContractEvidence["mimeType"]) => ({ "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" })[mimeType];
+const supportedMimeTypes: ContractEvidence["mimeType"][] = ["image/webp", "image/jpeg", "image/png", "application/pdf"];
+const isImageEvidence = (evidence: ContractEvidence) => evidence.mimeType.startsWith("image/");
+const maxBytesFor = (mimeType: ContractEvidence["mimeType"]) => mimeType === "application/pdf" ? MAX_CONTRACT_EVIDENCE_PDF_BYTES : MAX_CONTRACT_EVIDENCE_BYTES;
 const MAX_ADVISOR_PHOTO_BYTES = 1024 * 1024;
 const defaultOfficeId = "oficina-rita-quiroga";
 const closureReceiptSlots = ["payment", "office", "team-leader"] as const;
@@ -203,8 +205,8 @@ function manifestFromJSON(contents: string, id: string): StagedEvidenceManifest 
   } catch {
     throw new Error("Los datos temporales de una imagen no son válidos.");
   }
-  if (!manifest || manifest.id !== id || !supportedMimeTypes.includes(manifest.mimeType) || !Number.isInteger(manifest.size) || manifest.size <= 0 || manifest.size > MAX_CONTRACT_EVIDENCE_BYTES || typeof manifest.fileName !== "string" || typeof manifest.uploadedAt !== "string") {
-    throw new Error("Una de las imágenes no es válida o supera el tamaño permitido.");
+  if (!manifest || manifest.id !== id || !supportedMimeTypes.includes(manifest.mimeType) || !Number.isInteger(manifest.size) || manifest.size <= 0 || manifest.size > maxBytesFor(manifest.mimeType) || typeof manifest.fileName !== "string" || typeof manifest.uploadedAt !== "string") {
+    throw new Error("Uno de los archivos no es válido o supera el tamaño permitido.");
   }
   return manifest;
 }
@@ -218,9 +220,9 @@ export async function saveStagedContractEvidence(
   mimeType: ContractEvidence["mimeType"],
   bytes: Buffer,
 ) {
-  if (!isEvidenceIdentifier(id)) throw new Error("Identificador de imagen inválido.");
-  if (!supportedMimeTypes.includes(mimeType)) throw new Error("El formato de imagen no es válido.");
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES) throw new Error("La imagen comprimida debe pesar como máximo 1 MB.");
+  if (!isEvidenceIdentifier(id)) throw new Error("Identificador de archivo inválido.");
+  if (!supportedMimeTypes.includes(mimeType)) throw new Error("El formato de archivo no es válido.");
+  if (bytes.byteLength === 0 || bytes.byteLength > maxBytesFor(mimeType)) throw new Error(mimeType === "application/pdf" ? "El PDF debe pesar como máximo 4 MB." : "La imagen comprimida debe pesar como máximo 1 MB.");
 
   await cleanupExpiredStaging(officeId, username);
   const manifest: StagedEvidenceManifest = {
@@ -261,11 +263,11 @@ export async function deleteStagedContractEvidence(officeId: string, username: s
   if (!isEvidenceIdentifier(id)) return;
   if (storageMode() === "bunny") {
     const base = `${userStagingKey(officeId, username, sessionId)}/${id}`;
-    await Promise.all(["webp", "jpg", "png", "json"].map((extension) => bunnyDelete(`${base}.${extension}`, true)));
+    await Promise.all(["webp", "jpg", "png", "pdf", "json"].map((extension) => bunnyDelete(`${base}.${extension}`, true)));
     return;
   }
   const directory = userStagingDirectory(officeId, username, sessionId);
-  await Promise.all(["webp", "jpg", "png", "json"].map((extension) => rm(path.join(directory, `${id}.${extension}`), { force: true })));
+  await Promise.all(["webp", "jpg", "png", "pdf", "json"].map((extension) => rm(path.join(directory, `${id}.${extension}`), { force: true })));
 }
 
 export async function finalizeStagedContractEvidence(
@@ -278,8 +280,8 @@ export async function finalizeStagedContractEvidence(
 ): Promise<ContractEvidence[]> {
   const minImages = options?.minImages ?? MIN_CONTRACT_EVIDENCE_IMAGES;
   const maxImages = options?.maxImages ?? MAX_CONTRACT_EVIDENCE_IMAGES;
-  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || evidenceIds.length < minImages || evidenceIds.length > maxImages) {
-    throw new Error(`Adjunta entre ${minImages} y ${maxImages} imágenes de respaldo.`);
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || evidenceIds.length < 1 || evidenceIds.length > maxImages) {
+    throw new Error(`Adjunta como máximo ${maxImages} archivos de respaldo.`);
   }
   if (new Set(evidenceIds).size !== evidenceIds.length || evidenceIds.some((id) => !isEvidenceIdentifier(id))) {
     throw new Error("La lista de imágenes contiene identificadores inválidos.");
@@ -324,6 +326,12 @@ export async function finalizeStagedContractEvidence(
     if (!sourceStat.isFile() || sourceStat.size !== manifest.size) throw new Error("No se encontró una de las imágenes cargadas.");
     return { manifest, extension, sourcePath };
   }));
+
+  const imageCount = manifests.filter(({ manifest }) => isImageEvidence(manifest)).length;
+  if (imageCount < minImages) throw new Error(`Adjunta al menos ${minImages} imágenes de respaldo. Los PDF son adicionales y no reemplazan ese mínimo.`);
+  if (options?.signed && manifests.some(({ manifest }) => !isImageEvidence(manifest) || manifest.size > MAX_CONTRACT_EVIDENCE_BYTES)) {
+    throw new Error("Las evidencias firmadas deben ser imágenes de hasta 1 MB.");
+  }
 
   if (mode === "bunny") {
     const uploaded: string[] = [];
@@ -381,7 +389,7 @@ export async function deleteContractEvidenceFile(officeId: string, username: str
 }
 
 export async function saveSignedContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence, bytes: Buffer) {
-  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) throw new Error("Identificador de archivo inválido.");
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType) || !isImageEvidence(evidence)) throw new Error("Identificador de imagen inválido.");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_CONTRACT_EVIDENCE_BYTES || bytes.byteLength !== evidence.size) throw new Error("La imagen supera el tamaño permitido o no coincide con los datos declarados.");
   const key = `${contractKey(officeId, username, contractId)}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`;
   if (storageMode() === "bunny") {
@@ -394,7 +402,7 @@ export async function saveSignedContractEvidenceFile(officeId: string, username:
 }
 
 export async function deleteSignedContractEvidenceFile(officeId: string, username: string, contractId: string, evidence: ContractEvidence) {
-  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType)) return;
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || !isEvidenceIdentifier(evidence.id) || !supportedMimeTypes.includes(evidence.mimeType) || !isImageEvidence(evidence)) return;
   const key = `${contractKey(officeId, username, contractId)}/${evidence.id}-signed.${extensionFor(evidence.mimeType)}`;
   if (storageMode() === "bunny") {
     await bunnyDelete(key, true);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { MAX_CONTRACT_EVIDENCE_BYTES, isEvidenceIdentifier, saveStagedContractEvidence, deleteStagedContractEvidence } from "@/lib/contract-evidence";
+import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, isEvidenceIdentifier, saveStagedContractEvidence, deleteStagedContractEvidence } from "@/lib/contract-evidence";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,7 @@ const isSupportedImage = (bytes: Buffer, mimeType: string) => {
   if (mimeType === "image/webp") return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
   return false;
 };
+const isSupportedPdf = (bytes: Buffer, mimeType: string) => mimeType === "application/pdf" && bytes.length >= 5 && bytes.toString("ascii", 0, 5) === "%PDF-";
 
 async function advisorOrStaff() {
   const session = await getSession();
@@ -27,16 +28,17 @@ export async function POST(request: Request) {
   const id = String(data.get("id") ?? "");
   const file = data.get("file");
   if (!isEvidenceIdentifier(sessionId) || !isEvidenceIdentifier(id)) return new NextResponse("La sesión de carga no es válida.", { status: 400 });
-  if (!(file instanceof File) || file.size === 0) return new NextResponse("Selecciona una imagen para adjuntar.", { status: 400 });
-  if (file.size > MAX_CONTRACT_EVIDENCE_BYTES) return new NextResponse("La imagen comprimida supera 1 MB.", { status: 413 });
+  if (!(file instanceof File) || file.size === 0) return new NextResponse("Selecciona una imagen o un PDF para adjuntar.", { status: 400 });
+  if (file.type === "application/pdf" && file.size > MAX_CONTRACT_EVIDENCE_PDF_BYTES) return new NextResponse("El PDF debe pesar como máximo 4 MB.", { status: 413 });
+  if (file.type !== "application/pdf" && file.size > MAX_CONTRACT_EVIDENCE_BYTES) return new NextResponse("La imagen comprimida supera 1 MB.", { status: 413 });
 
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (!isSupportedImage(bytes, file.type)) return new NextResponse("El archivo no coincide con el formato de imagen indicado.", { status: 415 });
+  if (!isSupportedImage(bytes, file.type) && !isSupportedPdf(bytes, file.type)) return new NextResponse("El archivo no coincide con el formato indicado.", { status: 415 });
   try {
-    const evidence = await saveStagedContractEvidence(access.session.officeId!, access.session.username, sessionId, id, file.name, file.type as "image/webp" | "image/jpeg" | "image/png", bytes);
+    const evidence = await saveStagedContractEvidence(access.session.officeId!, access.session.username, sessionId, id, file.name, file.type as "image/webp" | "image/jpeg" | "image/png" | "application/pdf", bytes);
     return NextResponse.json(evidence, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return new NextResponse(error instanceof Error ? error.message : "No se pudo guardar la imagen.", { status: 500 });
+    return new NextResponse(error instanceof Error ? error.message : "No se pudo guardar el archivo.", { status: 500 });
   }
 }
 

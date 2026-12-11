@@ -62,12 +62,15 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
   const [vigenciaUnidad, setVigenciaUnidad] = useState<ContractValidityUnit>(contract?.vigenciaUnidad ?? formOptions?.validityUnits[0] ?? DEFAULT_VALIDITY_UNITS[0]);
   const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
   const [retainedEvidenceIds, setRetainedEvidenceIds] = useState<string[]>(contract?.evidencias?.map((evidence) => evidence.id) ?? []);
+  const retainedImageCount = contract?.evidencias?.filter((evidence) => retainedEvidenceIds.includes(evidence.id) && evidence.mimeType.startsWith("image/")).length ?? 0;
   const [additionalOwners, setAdditionalOwners] = useState<AdditionalContractOwner[]>(contract?.additionalOwners ?? []);
   const [evidenceUploading, setEvidenceUploading] = useState(false);
+  const [uploadedImageCount, setUploadedImageCount] = useState(0);
   const [fieldValidation, setFieldValidation] = useState<Record<string, FieldValidation>>({});
-  const onEvidenceChange = useCallback((ids: string[], uploading: boolean) => {
+  const onEvidenceChange = useCallback((ids: string[], uploading: boolean, imageCount: number) => {
     setEvidenceIds(ids);
     setEvidenceUploading(uploading);
+    setUploadedImageCount(imageCount);
   }, []);
   const [state, action] = useFormState<FormState, FormData>(saveContract.bind(null, contract?.id ?? null), {});
   useEffect(() => {
@@ -436,18 +439,21 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
 
       {contract?.estado === "observado" && <section className="rounded-2xl border border-amber-300 bg-amber-50/60 p-4 dark:border-gold-500/40 dark:bg-gold-500/5 sm:p-5 lg:col-span-2">
         <div className="mb-4">
-          <h2 className="text-sm font-semibold text-ink dark:text-white">Revisar imágenes de respaldo</h2>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Conserva las imágenes correctas, retira las observadas y agrega las que falten. Al guardar, el contrato se reenviará a revisión. Debes conservar al menos {MIN_CONTRACT_EVIDENCE_IMAGES} y no superar {MAX_CONTRACT_EVIDENCE_IMAGES} imágenes.</p>
+          <h2 className="text-sm font-semibold text-ink dark:text-white">Revisar documentación de respaldo</h2>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Conserva los archivos correctos, retira los observados y agrega imágenes o PDF. Al guardar, el contrato se reenviará a revisión. Debes conservar al menos {MIN_CONTRACT_EVIDENCE_IMAGES} imágenes y no superar {MAX_CONTRACT_EVIDENCE_IMAGES} archivos.</p>
         </div>
         {contract.evidencias?.length ? <ul className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {contract.evidencias.map((evidence, index) => {
             const retained = retainedEvidenceIds.includes(evidence.id);
             return <li key={evidence.id} className={`overflow-hidden rounded-xl border bg-white dark:bg-carbon-950/50 ${retained ? "border-stone-200 dark:border-carbon-700" : "border-rose-300 opacity-60 dark:border-rose-500/40"}`}>
-              <Image src={`/api/contratos/${contract.id}/evidencias/${evidence.id}`} alt={`Imagen de respaldo ${index + 1}`} width={320} height={220} unoptimized className="h-36 w-full bg-stone-100 object-contain dark:bg-carbon-900" />
+              {evidence.mimeType === "application/pdf"
+                ? <div className="grid h-36 w-full place-items-center bg-red-50 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-200">Documento PDF</div>
+                : <Image src={`/api/contratos/${contract.id}/evidencias/${evidence.id}`} alt={`Imagen de respaldo ${index + 1}`} width={320} height={220} unoptimized className="h-36 w-full bg-stone-100 object-contain dark:bg-carbon-900" />}
               <div className="p-3">
                 <p className="truncate text-xs font-medium text-ink dark:text-carbon-100">{evidence.fileName}</p>
+                {evidence.mimeType === "application/pdf" && <a href={`/api/contratos/${contract.id}/evidencias/${evidence.id}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex text-xs font-semibold text-gold-800 underline underline-offset-2 dark:text-gold-200">Abrir PDF</a>}
                 <button type="button" onClick={() => setRetainedEvidenceIds((current) => retained ? current.filter((id) => id !== evidence.id) : [...current, evidence.id])} className={`mt-2 text-xs font-semibold underline underline-offset-2 ${retained ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`}>
-                  {retained ? "Quitar al guardar" : "Conservar imagen"}
+                  {retained ? "Quitar al guardar" : evidence.mimeType === "application/pdf" ? "Conservar PDF" : "Conservar imagen"}
                 </button>
               </div>
             </li>;
@@ -458,14 +464,14 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
 
       {evidenceSessionId && (!contract || contract.estado === "observado") && <>
         <input type="hidden" name="evidenceSessionId" value={evidenceSessionId} />
-        <ContractEvidenceUploader sessionId={evidenceSessionId} existingCount={contract?.estado === "observado" ? retainedEvidenceIds.length : 0} onChange={onEvidenceChange} />
+        <ContractEvidenceUploader sessionId={evidenceSessionId} existingCount={contract?.estado === "observado" ? retainedEvidenceIds.length : 0} existingImageCount={contract?.estado === "observado" ? retainedImageCount : 0} onChange={onEvidenceChange} />
       </>}
 
       {state.error && <p role="alert" className="text-sm text-red-700 lg:col-span-2">{state.error}</p>}
       {state.ok && <p role="status" className="text-sm text-emerald-700 lg:col-span-2">{state.ok}</p>}
       <div className="flex flex-col gap-2 lg:col-span-2">
-        {(!contract || contract.estado === "observado") && retainedEvidenceIds.length + evidenceIds.length < MIN_CONTRACT_EVIDENCE_IMAGES && <p className="text-xs text-ink-mute dark:text-carbon-400">Faltan {MIN_CONTRACT_EVIDENCE_IMAGES - retainedEvidenceIds.length - evidenceIds.length} imágenes para completar el mínimo de {MIN_CONTRACT_EVIDENCE_IMAGES} y reenviar el contrato.</p>}
-        <SubmitButton disabled={(!contract || contract.estado === "observado") && (retainedEvidenceIds.length + evidenceIds.length < MIN_CONTRACT_EVIDENCE_IMAGES || retainedEvidenceIds.length + evidenceIds.length > MAX_CONTRACT_EVIDENCE_IMAGES || evidenceUploading)}>{contract ? "Guardar cambios y reenviar" : "Crear y enviar a Legal"}</SubmitButton>
+        {(!contract || contract.estado === "observado") && retainedImageCount + uploadedImageCount < MIN_CONTRACT_EVIDENCE_IMAGES && <p className="text-xs text-ink-mute dark:text-carbon-400">Debes conservar o adjuntar al menos {MIN_CONTRACT_EVIDENCE_IMAGES} imágenes. Los PDF no reemplazan este mínimo.</p>}
+        <SubmitButton disabled={(!contract || contract.estado === "observado") && (retainedImageCount + uploadedImageCount < MIN_CONTRACT_EVIDENCE_IMAGES || retainedEvidenceIds.length + evidenceIds.length > MAX_CONTRACT_EVIDENCE_IMAGES || evidenceUploading)}>{contract ? "Guardar cambios y reenviar" : "Crear y enviar a Legal"}</SubmitButton>
       </div>
     </form>
   );

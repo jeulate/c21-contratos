@@ -18,6 +18,7 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
   const viewerRef = useRef<HTMLDivElement>(null);
   const activeEvidence = activeIndex === null ? null : evidencias[activeIndex];
   const activeSrc = activeEvidence ? `/api/contratos/${contractId}/evidencias/${activeEvidence.id}` : "";
+  const activeIsPdf = activeEvidence?.mimeType === "application/pdf";
   const fitScale = naturalSize ? Math.min(viewerBounds.width / naturalSize.width, viewerBounds.height / naturalSize.height, 1) : 1;
   const renderedWidth = naturalSize ? Math.max(1, Math.round(naturalSize.width * fitScale * zoom)) : undefined;
   const renderedHeight = naturalSize ? Math.max(1, Math.round(naturalSize.height * fitScale * zoom)) : undefined;
@@ -78,20 +79,22 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-ink dark:text-white">{title}</h2>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Selecciona una imagen para ampliarla y revisar sus detalles sin salir del contrato.</p>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Selecciona una imagen para ampliarla o un PDF para revisarlo sin salir del contrato.</p>
         </div>
-        <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-ink-soft dark:bg-carbon-800 dark:text-carbon-200">{evidencias.length} imágenes</span>
+        <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-ink-soft dark:bg-carbon-800 dark:text-carbon-200">{evidencias.length} archivos</span>
       </div>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {evidencias.map((evidence, index) => {
           return (
             <li key={evidence.id} className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-carbon-800 dark:bg-carbon-950/50">
-              <button type="button" onClick={() => showImage(index)} aria-label={`Ampliar imagen ${index + 1}: ${evidence.fileName}`} className="flex h-60 w-full items-center justify-center bg-stone-50 p-2 transition hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600 dark:bg-carbon-900 dark:hover:bg-carbon-800 sm:h-72">
-                <Image src={`/api/contratos/${contractId}/evidencias/${evidence.id}`} alt={`Imagen de respaldo ${index + 1} del contrato ${contractId}`} width={1200} height={900} unoptimized className="h-full w-full object-contain" />
+              <button type="button" onClick={() => showImage(index)} aria-label={evidence.mimeType === "application/pdf" ? `Abrir PDF: ${evidence.fileName}` : `Ampliar imagen ${index + 1}: ${evidence.fileName}`} className="flex h-60 w-full items-center justify-center bg-stone-50 p-2 transition hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-600 dark:bg-carbon-900 dark:hover:bg-carbon-800 sm:h-72">
+                {evidence.mimeType === "application/pdf"
+                  ? <span className="grid h-full w-full place-items-center rounded-lg bg-red-50 text-base font-bold text-red-700 dark:bg-red-500/10 dark:text-red-200"><span><span className="mb-2 block text-4xl">PDF</span>Ver documento</span></span>
+                  : <Image src={`/api/contratos/${contractId}/evidencias/${evidence.id}`} alt={`Imagen de respaldo ${index + 1} del contrato ${contractId}`} width={1200} height={900} unoptimized className="h-full w-full object-contain" />}
               </button>
               <div className="px-3 py-2.5">
                 <p className="truncate text-xs font-medium text-ink dark:text-carbon-100">{evidence.fileName}</p>
-                <p className="mt-1 text-[11px] text-ink-mute dark:text-carbon-400">{(evidence.size / 1024).toFixed(0)} KB · Imagen {index + 1}</p>
+                <p className="mt-1 text-[11px] text-ink-mute dark:text-carbon-400">{(evidence.size / 1024).toFixed(0)} KB · {evidence.mimeType === "application/pdf" ? "PDF" : `Imagen ${index + 1}`}</p>
                 {showUploadDetails && <p className="mt-1 text-[11px] text-ink-mute dark:text-carbon-400">{evidence.uploadedByName ?? evidence.uploadedBy ?? "Usuario"} · {formatBoliviaDateTime(evidence.uploadedAt)}</p>}
                 {canRequestReplacement && <button type="button" onClick={() => { setReplacementError(""); setReplacementTarget(evidence); }} className="mt-2 text-xs font-semibold text-red-700 underline underline-offset-2 hover:text-red-900 dark:text-red-300 dark:hover:text-red-200">Retirar y solicitar reemplazo</button>}
               </div>
@@ -104,34 +107,38 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{activeEvidence.fileName}</p>
-              <p className="mt-1 text-xs text-white/65">Imagen {(activeIndex ?? 0) + 1} de {evidencias.length} · Ajustada a pantalla · Zoom {Math.round(zoom * 100)}%</p>
+              <p className="mt-1 text-xs text-white/65">{activeIsPdf ? "Documento PDF" : `Imagen ${(activeIndex ?? 0) + 1}`} · Archivo ${(activeIndex ?? 0) + 1} de {evidencias.length}{!activeIsPdf ? ` · Ajustada a pantalla · Zoom ${Math.round(zoom * 100)}%` : ""}</p>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setZoom((value) => Math.max(1, Number((value - 0.25).toFixed(2))))} disabled={zoom <= 1} aria-label="Alejar" className="rounded-lg border border-white/25 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40">−</button>
-              <button type="button" onClick={() => setZoom(1)} aria-label="Restablecer zoom" className="rounded-lg border border-white/25 px-3 py-2 text-xs hover:bg-white/10">Ajustar</button>
-              <button type="button" onClick={() => setZoom((value) => Math.min(5, Number((value + 0.25).toFixed(2))))} disabled={zoom >= 5} aria-label="Acercar" className="rounded-lg border border-white/25 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40">+</button>
+              {!activeIsPdf && <>
+                <button type="button" onClick={() => setZoom((value) => Math.max(1, Number((value - 0.25).toFixed(2))))} disabled={zoom <= 1} aria-label="Alejar" className="rounded-lg border border-white/25 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40">−</button>
+                <button type="button" onClick={() => setZoom(1)} aria-label="Restablecer zoom" className="rounded-lg border border-white/25 px-3 py-2 text-xs hover:bg-white/10">Ajustar</button>
+                <button type="button" onClick={() => setZoom((value) => Math.min(5, Number((value + 0.25).toFixed(2))))} disabled={zoom >= 5} aria-label="Acercar" className="rounded-lg border border-white/25 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40">+</button>
+              </>}
               <a href={activeSrc} download={activeEvidence.fileName} className="hidden rounded-lg border border-white/25 px-3 py-2 text-xs hover:bg-white/10 sm:inline-flex">Descargar</a>
               <button type="button" onClick={() => setActiveIndex(null)} aria-label="Cerrar imagen" className="rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20">Cerrar <span aria-hidden="true">×</span></button>
             </div>
           </div>
           <div ref={viewerRef} className="relative mt-3 flex min-h-0 flex-1 overflow-auto rounded-xl bg-black/40">
-            {evidencias.length > 1 && <button type="button" onClick={() => { setActiveIndex((activeIndex! - 1 + evidencias.length) % evidencias.length); setZoom(1); }} aria-label="Imagen anterior" className="absolute left-2 z-10 rounded-full bg-black/60 px-4 py-3 text-xl hover:bg-black/80 sm:left-4">‹</button>}
-            <div className="flex min-h-full min-w-full shrink-0 items-center justify-center p-3" style={renderedWidth && renderedHeight ? { width: Math.max(viewerBounds.width + 72, renderedWidth + 24), height: Math.max(viewerBounds.height + 24, renderedHeight + 24) } : undefined}>
-              <Image
-                src={activeSrc}
-                alt={activeEvidence.fileName}
-                width={1800}
-                height={1400}
-                unoptimized
-                draggable={false}
-                onLoad={(event) => setNaturalSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-                className="shrink-0 object-contain"
-                style={renderedWidth && renderedHeight
-                  ? { width: renderedWidth, height: renderedHeight, maxWidth: "none", maxHeight: "none" }
-                  : { width: "auto", height: "auto", maxWidth: "calc(100vw - 104px)", maxHeight: "calc(100dvh - 176px)" }}
-              />
-            </div>
-            {evidencias.length > 1 && <button type="button" onClick={() => { setActiveIndex((activeIndex! + 1) % evidencias.length); setZoom(1); }} aria-label="Imagen siguiente" className="absolute right-2 z-10 rounded-full bg-black/60 px-4 py-3 text-xl hover:bg-black/80 sm:right-4">›</button>}
+            {evidencias.length > 1 && <button type="button" onClick={() => { setActiveIndex((activeIndex! - 1 + evidencias.length) % evidencias.length); setZoom(1); }} aria-label="Archivo anterior" className="absolute left-2 z-10 rounded-full bg-black/60 px-4 py-3 text-xl hover:bg-black/80 sm:left-4">‹</button>}
+            {activeIsPdf
+              ? <iframe src={activeSrc} title={`Vista previa: ${activeEvidence.fileName}`} className="h-full min-h-[70vh] w-full rounded-lg bg-white" />
+              : <div className="flex min-h-full min-w-full shrink-0 items-center justify-center p-3" style={renderedWidth && renderedHeight ? { width: Math.max(viewerBounds.width + 72, renderedWidth + 24), height: Math.max(viewerBounds.height + 24, renderedHeight + 24) } : undefined}>
+                <Image
+                  src={activeSrc}
+                  alt={activeEvidence.fileName}
+                  width={1800}
+                  height={1400}
+                  unoptimized
+                  draggable={false}
+                  onLoad={(event) => setNaturalSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+                  className="shrink-0 object-contain"
+                  style={renderedWidth && renderedHeight
+                    ? { width: renderedWidth, height: renderedHeight, maxWidth: "none", maxHeight: "none" }
+                    : { width: "auto", height: "auto", maxWidth: "calc(100vw - 104px)", maxHeight: "calc(100dvh - 176px)" }}
+                />
+              </div>}
+            {evidencias.length > 1 && <button type="button" onClick={() => { setActiveIndex((activeIndex! + 1) % evidencias.length); setZoom(1); }} aria-label="Archivo siguiente" className="absolute right-2 z-10 rounded-full bg-black/60 px-4 py-3 text-xl hover:bg-black/80 sm:right-4">›</button>}
           </div>
         </div>
       </div>}

@@ -17,7 +17,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const initialEvidence = contract.evidencias?.find((item) => item.id === evidenceId);
   const signedEvidence = contract.evidenciasFirmadas?.find((item) => item.id === evidenceId);
   const evidence = initialEvidence ?? signedEvidence;
-  if (!evidence) return new NextResponse("Imagen no encontrada", { status: 404 });
+  if (!evidence) return new NextResponse("Archivo no encontrado", { status: 404 });
 
   try {
     const file = await readContractEvidenceFile(contract.officeId ?? session.officeId!, contract.asesor, contract.id, evidence, Boolean(signedEvidence));
@@ -25,13 +25,15 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       headers: {
         "Content-Type": evidence.mimeType,
         "Content-Length": String(file.byteLength),
-        "Content-Disposition": `inline; filename="${evidence.id}.${evidence.mimeType.split("/")[1]}"`,
+        "Content-Disposition": evidence.mimeType === "application/pdf"
+          ? `inline; filename="${evidence.id}.pdf"; filename*=UTF-8''${encodeURIComponent(evidence.fileName)}`
+          : `inline; filename="${evidence.id}.${evidence.mimeType.split("/")[1]}"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {
-    return new NextResponse("No se pudo leer la imagen adjunta.", { status: 404 });
+    return new NextResponse("No se pudo leer el archivo adjunto.", { status: 404 });
   }
   });
 }
