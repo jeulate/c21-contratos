@@ -105,7 +105,7 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
   const isAmountUpdated = updatedFields.has("monto") || updatedFields.has("moneda") || updatedFields.has("monedaNombre") || updatedFields.has("monedaSimbolo");
   const isValidityUpdated = updatedFields.has("fecha") || updatedFields.has("vigenciaCantidad") || updatedFields.has("vigenciaUnidad") || updatedFields.has("vigenciaEnPalabras");
   const validityLabel = contract.vigenciaCantidad && contract.vigenciaUnidad ? `${contract.vigenciaCantidad} ${validityUnitLabel(contract.vigenciaCantidad, contract.vigenciaUnidad)} · ${contract.vigenciaEnPalabras || ""}` : "Sin vigencia registrada";
-  const isNotesEmphasized = updatedFields.has("notas") || (emphasizeInternalData && !reviewCorrections.length);
+  const isNotesEmphasized = updatedFields.has("notas") || emphasizeInternalData;
 
   return (
     <section className="panel space-y-5 p-5 sm:p-6">
