@@ -75,15 +75,16 @@ function formatCommission(contract: Contract) {
   return `${percentage}%`;
 }
 
-function Detail({ label, value, updated = false }: { label: string; value: string; updated?: boolean }) {
+function Detail({ label, value, updated = false, emphasized = false }: { label: string; value: string; updated?: boolean; emphasized?: boolean }) {
   if (!value.trim() && !updated) return null;
+  const highlighted = updated || emphasized;
   return (
-    <div className={`min-w-0 rounded-lg border px-3 py-2.5 ${updated ? "border-amber-400 bg-amber-50 shadow-sm dark:border-gold-400/70 dark:bg-gold-500/10" : "border-transparent bg-stone-50 dark:bg-carbon-950/60"}`}>
+    <div className={`min-w-0 rounded-lg border px-3 py-2.5 ${highlighted ? "border-amber-400 bg-amber-50 shadow-sm dark:border-gold-400/70 dark:bg-gold-500/10" : "border-transparent bg-stone-50 dark:bg-carbon-950/60"}`}>
       <dt className="flex flex-wrap items-center gap-1.5 text-xs text-ink-mute dark:text-carbon-400">
         <span>{label}</span>
         {updated && <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950 dark:bg-gold-500/20 dark:text-gold-100">Actualizado</span>}
       </dt>
-      <dd className={`mt-1 whitespace-pre-wrap break-words text-sm font-medium ${updated ? "text-amber-950 dark:text-amber-100" : "text-ink dark:text-carbon-100"}`}>{value.trim() || <span className="italic opacity-75">Valor eliminado</span>}</dd>
+      <dd className={`mt-1 whitespace-pre-wrap break-words text-sm font-medium ${highlighted ? "text-amber-950 dark:text-amber-100" : "text-ink dark:text-carbon-100"}`}>{value.trim() || <span className="italic opacity-75">Valor eliminado</span>}</dd>
     </div>
   );
 }
@@ -110,7 +111,7 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
     <section className="panel space-y-5 p-5 sm:p-6">
       <div>
         <h2 className="text-sm font-semibold text-ink dark:text-white">{title}</h2>
-        <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{subtitle ?? `Datos registrados por el asesor · ${typeLabel(contract.tipo)}`}</p>
+        <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{subtitle ?? "Datos registrados por el asesor"}</p>
       </div>
 
       {reviewCorrections.length > 0 && <div role="status" aria-live="polite" className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 shadow-sm dark:border-gold-400/70 dark:bg-gold-500/10">
@@ -129,6 +130,7 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute dark:text-carbon-400">Datos generales</h3>
         <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           <Detail label="Propietario / cliente" value={contract.cliente} updated={updatedFields.has("cliente")} />
+          <Detail label="Tipo de contrato" value={typeLabel(contract.tipo)} emphasized={emphasizeInternalData} />
           <Detail label="Cédula de identidad" value={contract.clienteDoc || ""} updated={updatedFields.has("clienteDoc")} />
           <Detail label="Inmueble / referencia" value={contract.propiedad} updated={updatedFields.has("propiedad")} />
           <Detail label="Monto" value={`${currency} · ${contract.monedaSimbolo ?? CURRENCY_SYMBOLS[currency] ?? currency} ${contract.monto.toLocaleString("es-BO")}`} updated={isAmountUpdated} />
@@ -140,10 +142,10 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
       </div>
 
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute dark:text-carbon-400">Vigencia del contrato</h3>
+        <h3 className={`mb-2 text-xs font-semibold uppercase tracking-wide ${emphasizeInternalData ? "text-amber-900 dark:text-gold-200" : "text-ink-mute dark:text-carbon-400"}`}>Vigencia del contrato</h3>
         <dl className="grid gap-2 sm:grid-cols-2">
-          <Detail label="Vigencia" value={validityLabel} updated={updatedFields.has("vigenciaCantidad") || updatedFields.has("vigenciaUnidad") || updatedFields.has("vigenciaEnPalabras")} />
-          <Detail label="Vencimiento calculado" value={expirationLabel} updated={isValidityUpdated} />
+          <Detail label="Vigencia" value={validityLabel} updated={updatedFields.has("vigenciaCantidad") || updatedFields.has("vigenciaUnidad") || updatedFields.has("vigenciaEnPalabras")} emphasized={emphasizeInternalData} />
+          <Detail label="Vencimiento calculado" value={expirationLabel} updated={isValidityUpdated} emphasized={emphasizeInternalData} />
         </dl>
       </div>
 
