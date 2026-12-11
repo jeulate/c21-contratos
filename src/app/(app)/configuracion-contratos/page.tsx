@@ -6,11 +6,13 @@ import { getContractFormOptions } from "@/lib/contract-form-options";
 import { ContractFormOptionSettings } from "@/components/contract-form-option-settings";
 import { ContractPrintSettingsForm } from "@/components/contract-print-settings-form";
 import { getContractPrintSettings } from "@/lib/contract-print-settings";
+import { getContractCommissionSettings } from "@/lib/contract-commission-settings";
+import { ContractCommissionSettingsForm } from "@/components/contract-commission-settings-form";
 
 export default async function ContractSettingsPage() {
   const session = await requireSession(["admin", "administrativo"]);
   return withSessionTenant(session, async () => {
-  const [currencyAssignments, currencyCatalog, advisorsCanChangeCurrency, formOptions, printSettings] = await Promise.all([getContractCurrencies(), getCurrencyCatalog(), getAdvisorCurrencyChangeAllowed(), getContractFormOptions(), getContractPrintSettings()]);
+  const [currencyAssignments, currencyCatalog, advisorsCanChangeCurrency, formOptions, printSettings, commissionSettings] = await Promise.all([getContractCurrencies(), getCurrencyCatalog(), getAdvisorCurrencyChangeAllowed(), getContractFormOptions(), getContractPrintSettings(), getContractCommissionSettings()]);
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -24,6 +26,7 @@ export default async function ContractSettingsPage() {
         El dashboard consolida los montos en bolivianos usando las equivalencias que configures manualmente. No se consultan ni actualizan tipos de cambio automáticamente.
       </div>
       <ContractCurrencySettings types={TEMPLATE_CONTRACT_TYPES} currencies={currencyCatalog} values={currencyAssignments} advisorsCanChangeCurrency={advisorsCanChangeCurrency} />
+      <ContractCommissionSettingsForm settings={commissionSettings} />
       <ContractFormOptionSettings options={formOptions} />
       <ContractPrintSettingsForm settings={printSettings} />
     </div>
