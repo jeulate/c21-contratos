@@ -67,6 +67,14 @@ function getReviewCorrections(contract: Contract) {
   });
 }
 
+function formatCommission(contract: Contract) {
+  const percentage = contract.comision.toLocaleString("es-BO");
+  if (contract.tipo === "exclusiva-alquiler") {
+    return contract.comision === 100 ? "1 canon mensual" : `${percentage}% del canon mensual`;
+  }
+  return `${percentage}%`;
+}
+
 function Detail({ label, value, updated = false }: { label: string; value: string; updated?: boolean }) {
   if (!value.trim() && !updated) return null;
   return (
@@ -127,7 +135,7 @@ export function ContractDetailsSummary({ contract, title = "Información enviada
           <Detail label="Divisa" value={contract.monedaNombre ?? CURRENCY_NAMES[currency] ?? currency} updated={isAmountUpdated} />
           <Detail label="Fecha del contrato" value={contract.fecha} updated={updatedFields.has("fecha")} />
           <Detail label="Asesor" value={contract.asesorNombre} />
-          <Detail label="Comisión" value={`${contract.comision.toLocaleString("es-BO")}%`} updated={updatedFields.has("comision")} />
+          <Detail label="Comisión" value={formatCommission(contract)} updated={updatedFields.has("comision")} />
         </dl>
       </div>
 

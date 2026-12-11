@@ -16,6 +16,7 @@ import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, 
 import { canChooseContractCurrency, deleteCurrencyDefinition, getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
 import { getContractFormOptions, setContractFormOptions } from "@/lib/contract-form-options";
 import { setContractPrintSettings } from "@/lib/contract-print-settings";
+import { getContractCommissionForType, setContractCommissionSettings } from "@/lib/contract-commission-settings";
 import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { isContractValidityUnit, validityInWords } from "@/lib/contract-validity";
 import type { ContractFormOptions, CountryCallingCode } from "@/lib/contract-form-option-defaults";
@@ -222,6 +223,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
     try {
       await updateContract(id, {
         ...input,
+        comision: current.comision,
         moneda: current.moneda,
         monedaNombre: current.monedaNombre,
         monedaSingular: current.monedaSingular,
@@ -248,6 +250,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   const advisorsCanChangeCurrency = await getAdvisorCurrencyChangeAllowed();
   if (!canChooseContractCurrency(session.role, advisorsCanChangeCurrency) && configuredCurrency !== parsed.data.moneda) return { error: "La divisa del formulario cambió. Recarga la página antes de crear el contrato." };
   const selectedCurrency = parsed.data.moneda;
+  const commission = await getContractCommissionForType(parsed.data.tipo, input.comision);
   const currencyDefinition = await getCurrencyDefinition(selectedCurrency);
   if (!currencyDefinition?.enabled || currencyDefinition.bobPerUnit === null) return { error: "La divisa seleccionada ya no está activa o no tiene tipo de cambio." };
   const evidenceSessionId = String(fd.get("evidenceSessionId") ?? "");
@@ -274,7 +277,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   let created;
   try {
     created = await createContract(
-      { ...input, estado: "revision", moneda: selectedCurrency, monedaNombre: currencyDefinition.name, monedaSingular: currencyDefinition.singularName, monedaSimbolo: currencyDefinition.symbol },
+      { ...input, estado: "revision", comision: commission, moneda: selectedCurrency, monedaNombre: currencyDefinition.name, monedaSingular: currencyDefinition.singularName, monedaSimbolo: currencyDefinition.symbol },
       session,
       creator?.advisorProfile,
       templateVersionId,
@@ -314,6 +317,32 @@ export async function saveAdvisorCurrencyChangeAllowedAction(_: FormState, fd: F
   } catch (error) {
     return { error: error instanceof Error ? error.message : "No se pudo guardar el permiso." };
   }
+  });
+}
+
+export async function saveContractCommissionSettingsAction(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["admin", "administrativo"]);
+  return withSessionTenant(session, async () => {
+    const ids = ["exclusiva-venta", "exclusiva-alquiler", "exclusiva-anticretico", "exclusiva-rural"] as const;
+    const raw = Object.fromEntries(ids.map((id) => [id, String(fd.get(id) ?? "").trim()]));
+    if (Object.values(raw).some((value) => value === "")) return { error: "Completa la comisión para cada tipo de contrato." };
+    const schema = z.object({
+      "exclusiva-venta": z.coerce.number().finite().min(0).max(100),
+      "exclusiva-alquiler": z.coerce.number().finite().min(0).max(100),
+      "exclusiva-anticretico": z.coerce.number().finite().min(0).max(100),
+      "exclusiva-rural": z.coerce.number().finite().min(0).max(100),
+    });
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) return { error: "Cada comisión debe ser un porcentaje entre 0 y 100." };
+    try {
+      await setContractCommissionSettings(parsed.data);
+      revalidatePath("/configuracion-contratos");
+      revalidatePath("/contratos/nuevo");
+      revalidatePath("/contratos");
+      return { ok: "Las comisiones se guardaron para los nuevos contratos." };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : "No se pudieron guardar las comisiones." };
+    }
   });
 }
 export async function saveContractCurrencyAction(_: FormState, fd: FormData): Promise<FormState> {
