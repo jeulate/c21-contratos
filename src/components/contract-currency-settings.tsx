@@ -189,7 +189,7 @@ function AdvisorCurrencyPermission({ allowed }: { allowed: boolean }) {
     <section className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h3 className="text-sm font-semibold text-ink dark:text-white">Cambio de divisa por asesores</h3>
-        <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{enabled ? "Los asesores podrÃ¡n elegir cualquier divisa activa al crear un contrato." : "Los asesores usarÃ¡n la divisa asignada por administraciÃ³n a cada tipo de contrato."}</p>
+        <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{enabled ? "Los asesores podrán elegir cualquier divisa activa al crear un contrato." : "Los asesores usarán la divisa asignada por administración a cada tipo de contrato."}</p>
       </div>
       <label className="inline-flex cursor-pointer items-center gap-3 self-start sm:self-center">
         <span className="text-sm font-medium text-ink-soft dark:text-carbon-300">{enabled ? "Permitido" : "Bloqueado"}</span>
@@ -213,18 +213,18 @@ function AdvisorCurrencyPermissionConfirmation({ allowed, onCancel, onSaved }: {
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="presentation">
     <section role="dialog" aria-modal="true" aria-labelledby="advisor-currency-confirm-title" className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl dark:border-carbon-700 dark:bg-carbon-950">
       <h3 id="advisor-currency-confirm-title" className="text-lg font-semibold text-ink dark:text-white">
-        {allowed ? "Â¿Permitir cambio de divisa a los asesores?" : "Â¿Deshabilitar el cambio de divisa para los asesores?"}
+        {allowed ? "¿Permitir cambio de divisa a los asesores?" : "¿Deshabilitar el cambio de divisa para los asesores?"}
       </h3>
       <p className="mt-2 text-sm leading-6 text-ink-mute dark:text-carbon-400">
         {allowed
-          ? "Los asesores podrÃ¡n elegir cualquier divisa activa al crear contratos."
-          : "Los asesores usarÃ¡n la divisa asignada por administraciÃ³n a cada tipo de contrato."}
+          ? "Los asesores podrán elegir cualquier divisa activa al crear contratos."
+          : "Los asesores usarán la divisa asignada por administración a cada tipo de contrato."}
       </p>
       {state.error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{state.error}</p>}
       <form action={action} className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <input type="hidden" name="allowed" value={String(allowed)} />
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancelar</button>
-        <SubmitButton>{allowed ? "Confirmar activaciÃ³n" : "Confirmar desactivaciÃ³n"}</SubmitButton>
+        <SubmitButton>{allowed ? "Confirmar activación" : "Confirmar desactivación"}</SubmitButton>
       </form>
     </section>
   </div>;
