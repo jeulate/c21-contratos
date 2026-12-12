@@ -21,7 +21,7 @@ import { setDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { isContractValidityUnit, validityInWords } from "@/lib/contract-validity";
 import type { ContractFormOptions, CountryCallingCode } from "@/lib/contract-form-option-defaults";
 import { validateHtmlTemplateMarkers } from "@/lib/contract-html-document";
-import { deleteContractEvidenceFile, deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto, saveClosureReceipt, deleteClosureReceipt, MAX_CONTRACT_EVIDENCE_BYTES } from "@/lib/contract-evidence";
+import { deleteContractEvidenceFile, deleteSignedContractEvidenceFile, finalizeStagedContractEvidence, isEvidenceIdentifier, MIN_CONTRACT_EVIDENCE_FILES, MAX_CONTRACT_EVIDENCE_IMAGES, removeContractEvidenceFiles, readAdvisorProfilePhoto, saveClosureReceipt, deleteClosureReceipt, MAX_CONTRACT_EVIDENCE_BYTES } from "@/lib/contract-evidence";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import InspectModule from "docxtemplater/js/inspect-module.js";
@@ -200,8 +200,8 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
         return { error: "La lista de imágenes nuevas contiene identificadores inválidos." };
       }
       const totalEvidenceCount = retainedIds.length + addedIds.length;
-      if (totalEvidenceCount < MIN_CONTRACT_EVIDENCE_IMAGES || totalEvidenceCount > MAX_CONTRACT_EVIDENCE_IMAGES) {
-        return { error: `El contrato debe conservar entre ${MIN_CONTRACT_EVIDENCE_IMAGES} y ${MAX_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo.` };
+      if (totalEvidenceCount < MIN_CONTRACT_EVIDENCE_FILES || totalEvidenceCount > MAX_CONTRACT_EVIDENCE_IMAGES) {
+        return { error: `El contrato debe conservar entre ${MIN_CONTRACT_EVIDENCE_FILES} y ${MAX_CONTRACT_EVIDENCE_IMAGES} documentos de respaldo, entre imágenes y PDF.` };
       }
       removedEvidence = existingEvidence.filter((item) => !retainedIds.includes(item.id));
       const retainedEvidence = retainedIds.map((evidenceId) => existingById.get(evidenceId)!);
@@ -210,7 +210,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
         if (!isEvidenceIdentifier(evidenceSessionId)) return { error: "La sesión de carga de imágenes venció. Vuelve a cargarlas." };
         try {
           finalizedEvidence = await finalizeStagedContractEvidence(session.officeId!, session.username, evidenceSessionId, id, addedIds, {
-            minImages: 1,
+            minFiles: Math.max(0, MIN_CONTRACT_EVIDENCE_FILES - retainedEvidence.length),
             maxImages: MAX_CONTRACT_EVIDENCE_IMAGES - retainedEvidence.length,
           });
         } catch (error) {
@@ -263,8 +263,8 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
     return { error: "No se pudo verificar la lista de imágenes adjuntas. Vuelve a cargarlas." };
   }
   if (!isEvidenceIdentifier(evidenceSessionId)) return { error: "La sesión de carga de imágenes venció. Vuelve a cargar las imágenes." };
-  if (evidenceIds.length < MIN_CONTRACT_EVIDENCE_IMAGES || evidenceIds.length > MAX_CONTRACT_EVIDENCE_IMAGES) {
-    return { error: `Adjunta entre ${MIN_CONTRACT_EVIDENCE_IMAGES} y ${MAX_CONTRACT_EVIDENCE_IMAGES} imágenes de respaldo antes de crear el contrato.` };
+  if (evidenceIds.length < MIN_CONTRACT_EVIDENCE_FILES || evidenceIds.length > MAX_CONTRACT_EVIDENCE_IMAGES) {
+    return { error: `Adjunta al menos ${MIN_CONTRACT_EVIDENCE_FILES} documentos entre imágenes y PDF, y no más de ${MAX_CONTRACT_EVIDENCE_IMAGES} en total.` };
   }
 
   const newContractId = crypto.randomUUID().slice(0, 8);
@@ -1208,7 +1208,7 @@ export async function saveSignedContractEvidenceAction(id: string, fd: FormData)
 
   let evidences;
   try {
-    evidences = await finalizeStagedContractEvidence(session.officeId!, session.username, sessionId, id, evidenceIds, { minImages: 1, maxImages: MAX_CONTRACT_EVIDENCE_IMAGES, signed: true });
+    evidences = await finalizeStagedContractEvidence(session.officeId!, session.username, sessionId, id, evidenceIds, { minFiles: 1, minImages: 1, maxImages: MAX_CONTRACT_EVIDENCE_IMAGES, signed: true });
     await submitSignedContractEvidence(id, evidences, session.username, session.name);
   } catch (error) {
     if (evidences) await Promise.all(evidences.map((evidence) => deleteSignedContractEvidenceFile(session.officeId!, session.username, id, evidence).catch(() => undefined)));
