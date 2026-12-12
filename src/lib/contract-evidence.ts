@@ -1,9 +1,9 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
+import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_FILES } from "./contract-evidence-constants";
 import type { ClosureEvidence } from "./closures";
 
-export { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_IMAGES } from "./contract-evidence-constants";
+export { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_FILES } from "./contract-evidence-constants";
 
 export type ContractEvidence = {
   id: string;
@@ -276,12 +276,13 @@ export async function finalizeStagedContractEvidence(
   sessionId: string,
   contractId: string,
   evidenceIds: string[],
-  options?: { minImages?: number; maxImages?: number; signed?: boolean },
+  options?: { minFiles?: number; minImages?: number; maxImages?: number; signed?: boolean },
 ): Promise<ContractEvidence[]> {
-  const minImages = options?.minImages ?? MIN_CONTRACT_EVIDENCE_IMAGES;
+  const minFiles = options?.minFiles ?? MIN_CONTRACT_EVIDENCE_FILES;
+  const minImages = options?.minImages ?? 0;
   const maxImages = options?.maxImages ?? MAX_CONTRACT_EVIDENCE_IMAGES;
-  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || evidenceIds.length < 1 || evidenceIds.length > maxImages) {
-    throw new Error(`Adjunta como máximo ${maxImages} archivos de respaldo.`);
+  if (!safeSegment(officeId) || !safeSegment(username) || !safeSegment(contractId) || evidenceIds.length < minFiles || evidenceIds.length > maxImages) {
+    throw new Error(`Adjunta entre ${minFiles} y ${maxImages} documentos de respaldo.`);
   }
   if (new Set(evidenceIds).size !== evidenceIds.length || evidenceIds.some((id) => !isEvidenceIdentifier(id))) {
     throw new Error("La lista de imágenes contiene identificadores inválidos.");
@@ -328,7 +329,7 @@ export async function finalizeStagedContractEvidence(
   }));
 
   const imageCount = manifests.filter(({ manifest }) => isImageEvidence(manifest)).length;
-  if (imageCount < minImages) throw new Error(`Adjunta al menos ${minImages} imágenes de respaldo. Los PDF son adicionales y no reemplazan ese mínimo.`);
+  if (imageCount < minImages) throw new Error(`Adjunta al menos ${minImages} imágenes de respaldo.`);
   if (options?.signed && manifests.some(({ manifest }) => !isImageEvidence(manifest) || manifest.size > MAX_CONTRACT_EVIDENCE_BYTES)) {
     throw new Error("Las evidencias firmadas deben ser imágenes de hasta 1 MB.");
   }

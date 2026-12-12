@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Image from "next/image";
-import { MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MAX_CONTRACT_EVIDENCE_SOURCE_BYTES, MIN_CONTRACT_EVIDENCE_IMAGES } from "@/lib/contract-evidence-constants";
+import { MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MAX_CONTRACT_EVIDENCE_SOURCE_BYTES, MIN_CONTRACT_EVIDENCE_FILES } from "@/lib/contract-evidence-constants";
 import { compressBrowserImageToWebp } from "@/lib/compress-browser-image";
 
 type UploadItem = {
@@ -22,12 +22,10 @@ export function ContractEvidenceUploader({
   sessionId,
   onChange,
   existingCount = 0,
-  existingImageCount = 0,
 }: {
   sessionId: string;
-  onChange: (ids: string[], uploading: boolean, uploadedImageCount: number) => void;
+  onChange: (ids: string[], uploading: boolean) => void;
   existingCount?: number;
-  existingImageCount?: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const requests = useRef(new Map<string, XMLHttpRequest>());
@@ -35,12 +33,11 @@ export function ContractEvidenceUploader({
   const [dragging, setDragging] = useState(false);
   const [selectionError, setSelectionError] = useState("");
   const uploadedIds = useMemo(() => items.filter((item) => item.status === "uploaded").map((item) => item.id), [items]);
-  const uploadedImageCount = items.filter((item) => item.status === "uploaded" && !item.isPdf).length;
   const uploading = items.some((item) => item.status === "compressing" || item.status === "uploading");
 
   useEffect(() => {
-    onChange(uploadedIds, uploading, uploadedImageCount);
-  }, [items, onChange, uploadedIds, uploadedImageCount, uploading]);
+    onChange(uploadedIds, uploading);
+  }, [items, onChange, uploadedIds, uploading]);
 
   function updateItem(id: string, update: Partial<UploadItem>) {
     setItems((current) => current.map((item) => item.id === id ? { ...item, ...update } : item));
@@ -175,11 +172,11 @@ export function ContractEvidenceUploader({
         <div>
           <h2 className="text-sm font-semibold text-ink dark:text-white">Documentación de respaldo</h2>
           <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">
-            Adjunta al menos {MIN_CONTRACT_EVIDENCE_IMAGES} imágenes. Se optimizan a un máximo de 1 MB cada una; los PDF pueden pesar hasta 4 MB.
+            Adjunta al menos {MIN_CONTRACT_EVIDENCE_FILES} documentos entre imágenes y PDF. Las imágenes se optimizan a un máximo de 1 MB; cada PDF puede pesar hasta 4 MB.
           </p>
         </div>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${existingImageCount + uploadedImageCount >= MIN_CONTRACT_EVIDENCE_IMAGES ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" : "bg-amber-100 text-amber-900 dark:bg-gold-500/15 dark:text-gold-100"}`}>
-          {existingImageCount + uploadedImageCount} imágenes · {existingCount + uploadedCount}/{MAX_CONTRACT_EVIDENCE_IMAGES} archivos
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${existingCount + uploadedCount >= MIN_CONTRACT_EVIDENCE_FILES ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" : "bg-amber-100 text-amber-900 dark:bg-gold-500/15 dark:text-gold-100"}`}>
+          {existingCount + uploadedCount}/{MIN_CONTRACT_EVIDENCE_FILES} mínimo · {existingCount + items.length}/{MAX_CONTRACT_EVIDENCE_IMAGES} archivos
         </span>
       </div>
 
