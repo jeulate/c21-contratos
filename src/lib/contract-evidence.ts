@@ -2,6 +2,7 @@ import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs
 import path from "node:path";
 import { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_FILES } from "./contract-evidence-constants";
 import type { ClosureEvidence } from "./closures";
+import { redis } from "./redis";
 
 export { MAX_CONTRACT_EVIDENCE_BYTES, MAX_CONTRACT_EVIDENCE_IMAGES, MAX_CONTRACT_EVIDENCE_PDF_BYTES, MIN_CONTRACT_EVIDENCE_FILES } from "./contract-evidence-constants";
 
@@ -17,7 +18,7 @@ export type ContractEvidence = {
 
 type StagedEvidenceManifest = ContractEvidence;
 type StorageMode = "local" | "bunny";
-type BunnyDirectoryEntry = { ObjectName?: string; IsDirectory?: boolean; LastChanged?: string };
+type BunnyDirectoryEntry = { ObjectName?: string; IsDirectory?: boolean; Length?: number; LastChanged?: string };
 
 const evidenceRoot = () => path.resolve(process.env.CONTRACT_EVIDENCE_DIR ?? path.join(process.cwd(), "storage", "contract-evidence"));
 const safeSegment = (value: string) => /^[a-zA-Z0-9._-]{1,80}$/.test(value) && !value.includes("..");
@@ -29,6 +30,9 @@ const MAX_ADVISOR_PHOTO_BYTES = 1024 * 1024;
 const defaultOfficeId = "oficina-rita-quiroga";
 const closureReceiptSlots = ["payment", "office", "team-leader"] as const;
 type ClosureReceiptSlot = (typeof closureReceiptSlots)[number];
+const officeStorageUsageTtlMs = 10 * 60 * 1000;
+
+export type OfficeStorageUsage = { bytes: number; calculatedAt: string; source: StorageMode };
 
 const bunnyRegions: Record<string, string> = {
   de: "storage.bunnycdn.com",
@@ -118,6 +122,85 @@ async function bunnyList(directoryKey: string): Promise<BunnyDirectoryEntry[]> {
   const entries: unknown = await response.json();
   if (!Array.isArray(entries)) throw new Error("Bunny Storage devolvió una lista de archivos inválida.");
   return entries.filter((entry): entry is BunnyDirectoryEntry => Boolean(entry && typeof entry === "object"));
+}
+
+async function bunnyDirectoryBytes(root: string) {
+  let directories = [root];
+  let totalBytes = 0;
+  while (directories.length) {
+    const nextDirectories: string[] = [];
+    for (let offset = 0; offset < directories.length; offset += 4) {
+      const batch = directories.slice(offset, offset + 4);
+      const entriesByDirectory = await Promise.all(batch.map(async (directory) => {
+        try {
+          return await bunnyList(directory);
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("respondió 404")) return [];
+          throw error;
+        }
+      }));
+      for (let index = 0; index < entriesByDirectory.length; index += 1) {
+        for (const entry of entriesByDirectory[index]) {
+          const name = entry.ObjectName?.replace(/\/+$/, "");
+          if (!name || !safeSegment(name)) continue;
+          if (entry.IsDirectory) nextDirectories.push(`${batch[index]}/${name}`);
+          else if (Number.isFinite(entry.Length) && (entry.Length ?? 0) > 0) totalBytes += entry.Length!;
+        }
+      }
+    }
+    directories = nextDirectories;
+  }
+  return totalBytes;
+}
+
+async function localDirectoryBytes(root: string): Promise<number> {
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return 0;
+    throw error;
+  }
+  const sizes = await Promise.all(entries.map(async (entry) => {
+    const entryPath = path.join(root, entry.name);
+    if (entry.isDirectory()) return localDirectoryBytes(entryPath);
+    if (entry.isFile()) return (await stat(entryPath)).size;
+    return 0;
+  }));
+  return sizes.reduce((sum, size) => sum + size, 0);
+}
+
+/** Reads the last known office storage total without starting a storage scan. */
+export async function getCachedOfficeStorageUsage(officeId: string): Promise<OfficeStorageUsage | null> {
+  if (!safeSegment(officeId)) throw new Error("Identificador de oficina inválido.");
+  const cacheKey = `office-storage-usage:${officeId}`;
+  const cached = await redis.global.get<OfficeStorageUsage>(cacheKey);
+  return cached && Number.isFinite(cached.bytes) && cached.bytes >= 0 ? cached : null;
+}
+
+/** Returns a short-lived cached total for the files stored under one office's storage folders. */
+export async function getOfficeStorageUsage(officeId: string): Promise<OfficeStorageUsage> {
+  if (!safeSegment(officeId)) throw new Error("Identificador de oficina inválido.");
+  const cached = await getCachedOfficeStorageUsage(officeId);
+  const cachedAt = cached ? Date.parse(cached.calculatedAt) : Number.NaN;
+  if (cached && Number.isFinite(cachedAt) && Date.now() - cachedAt < officeStorageUsageTtlMs) return cached;
+
+  const mode = storageMode();
+  const roots = [`offices/${officeId}`, `cierres/${officeId}`];
+  if (officeId === defaultOfficeId) roots.push("contracts", "advisors");
+  let totalBytes = 0;
+  for (const root of roots) {
+    totalBytes += mode === "bunny"
+      ? await bunnyDirectoryBytes(root)
+      : await localDirectoryBytes(path.join(evidenceRoot(), ...root.split("/")));
+  }
+  const result: OfficeStorageUsage = {
+    bytes: totalBytes,
+    calculatedAt: new Date().toISOString(),
+    source: mode,
+  };
+  await redis.global.set(`office-storage-usage:${officeId}`, result);
+  return result;
 }
 
 export function isEvidenceIdentifier(value: string) {

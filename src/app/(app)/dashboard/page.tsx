@@ -13,6 +13,7 @@ import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures, listUnreadClosureReviewNotifications, type Closure } from "@/lib/closures";
 import { runWithTenantContext } from "@/lib/redis";
 import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
+import { getCachedOfficeStorageUsage } from "@/lib/contract-evidence";
 
 const timeZone = "America/La_Paz";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -220,10 +221,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     const adminName = platformAdmin?.advisorProfile?.fullName?.trim() || session.name;
     const offices = await listOffices();
     const officeData = await Promise.all(offices.map(async (office) => runWithTenantContext(office.id, async () => {
-      const [allContracts, allClosures, users] = await Promise.all([listContracts(), listClosures(), listUsers()]);
+      const [allContracts, allClosures, users, storageUsage] = await Promise.all([
+        listContracts(),
+        listClosures(),
+        listUsers(),
+        getCachedOfficeStorageUsage(office.id).catch((error) => {
+          console.error(`No se pudo leer el almacenamiento guardado de ${office.name}:`, error);
+          return null;
+        }),
+      ]);
       const contracts = allContracts.filter((contract) => !contract.officeId || contract.officeId === office.id);
       const closures = allClosures.filter((closure) => closure.officeId === office.id);
-      const pendingContracts = contracts.filter((contract) => contract.estado === "revision" || contract.estado === "observado").length;
+      // Solo "revision" espera aprobación interna. "observado" vuelve al asesor
+      // para que corrija el contrato y no debe contarse como pendiente de oficina.
+      const pendingContracts = contracts.filter((contract) => contract.estado === "revision").length;
+      const approvedContracts = contracts.filter((contract) => contract.estado === "firmado").length;
+      const rejectedContracts = contracts.filter((contract) => contract.estado === "observado").length;
+      const canceledContracts = contracts.filter((contract) => contract.estado === "anulado").length;
       const pendingClosures = closures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").length;
       const officeUsers = users.filter((user) => !user.platformAdmin);
       const usersByUsername = new Map(officeUsers.map((user) => [user.username.toLowerCase(), user]));
@@ -285,9 +299,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           closuresEnabled: Boolean(office.closuresEnabled),
           contracts: contracts.length,
           pendingContracts,
+          approvedContracts,
+          rejectedContracts,
+          canceledContracts,
           closures: closures.length,
           pendingClosures,
           users: officeUsers.length,
+          storageBytes: storageUsage?.bytes ?? null,
+          storageCalculatedAt: storageUsage?.calculatedAt ?? null,
+          storageSource: storageUsage?.source ?? null,
         },
         activities,
       };
