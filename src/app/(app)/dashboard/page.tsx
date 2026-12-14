@@ -9,9 +9,11 @@ import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { listUsers } from "@/lib/users";
-import { getOffice } from "@/lib/offices";
+import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures, listUnreadClosureReviewNotifications } from "@/lib/closures";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
+import { runWithTenantContext } from "@/lib/redis";
+import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
 
 const timeZone = "America/La_Paz";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -168,6 +170,25 @@ function AdvisorAvatar({ src, name }: { src?: string; name: string }) {
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string }> }) {
   const session = await requireSession(["admin", "administrativo", "legal", "asesor"]);
+  if (session.platformAdmin) {
+    const offices = await listOffices();
+    const officeSummaries = await Promise.all(offices.map(async (office) => runWithTenantContext(office.id, async () => {
+      const [contracts, closures] = await Promise.all([listContracts(), listClosures()]);
+      const pendingContracts = contracts.filter((contract) => contract.estado === "revision" || contract.estado === "observado").length;
+      const pendingClosures = closures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").length;
+      return {
+        id: office.id,
+        name: office.name,
+        status: office.status,
+        closuresEnabled: Boolean(office.closuresEnabled),
+        contracts: contracts.length,
+        pendingContracts,
+        closures: closures.length,
+        pendingClosures,
+      };
+    })));
+    return <PlatformAdminDashboard offices={officeSummaries} />;
+  }
   return withSessionTenant(session, async () => {
   if (session.role === "asesor") {
     const contracts = await listContracts({ asesor: session.username });
