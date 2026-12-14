@@ -8,10 +8,12 @@ import { DashboardDateRangePicker } from "@/components/dashboard-date-range-pick
 import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
-import { listUsers } from "@/lib/users";
-import { getOffice } from "@/lib/offices";
+import { getUser, listUsers } from "@/lib/users";
+import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures, listUnreadClosureReviewNotifications } from "@/lib/closures";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
+import { runWithTenantContext } from "@/lib/redis";
+import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
 
 const timeZone = "America/La_Paz";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -168,6 +170,87 @@ function AdvisorAvatar({ src, name }: { src?: string; name: string }) {
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string }> }) {
   const session = await requireSession(["admin", "administrativo", "legal", "asesor"]);
+  if (session.platformAdmin) {
+    const platformAdmin = await getUser(session.username);
+    const adminName = platformAdmin?.advisorProfile?.fullName?.trim() || session.name;
+    const offices = await listOffices();
+    const officeData = await Promise.all(offices.map(async (office) => runWithTenantContext(office.id, async () => {
+      const [allContracts, allClosures, users] = await Promise.all([listContracts(), listClosures(), listUsers()]);
+      const contracts = allContracts.filter((contract) => !contract.officeId || contract.officeId === office.id);
+      const closures = allClosures.filter((closure) => closure.officeId === office.id);
+      const pendingContracts = contracts.filter((contract) => contract.estado === "revision" || contract.estado === "observado").length;
+      const pendingClosures = closures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").length;
+      const officeUsers = users.filter((user) => !user.platformAdmin);
+      const usersByUsername = new Map(officeUsers.map((user) => [user.username.toLowerCase(), user]));
+      const activities: { id: string; at: string; actor: string; username: string; role: "admin" | "administrativo" | "legal" | "asesor"; office: string; action: string; href: string; hasPhoto: boolean }[] = [];
+
+      const addActivity = (input: { id: string; at: string; by: string; fallbackName: string; action: string; href: string }) => {
+        const actor = usersByUsername.get(input.by.toLowerCase());
+        if (!actor || !input.at || !Number.isFinite(Date.parse(input.at))) return;
+        activities.push({
+          id: input.id,
+          at: input.at,
+          actor: actor.advisorProfile?.fullName || actor.name || input.fallbackName,
+          username: actor.username,
+          role: actor.role,
+          office: office.name,
+          action: input.action,
+          href: input.href,
+          hasPhoto: Boolean(actor.advisorProfile?.photoId && actor.advisorProfile.photoMimeType),
+        });
+      };
+
+      for (const contract of contracts) {
+        for (const [index, entry] of (contract.history ?? []).entries()) {
+          const changes = entry.changes ?? [];
+          const stateChange = changes.find((change) => /^Cambió estado de (.+) a (.+)$/i.test(change));
+          const destination = stateChange?.match(/^Cambió estado de .+ a (.+)$/i)?.[1]?.toLowerCase();
+          const actor = usersByUsername.get(entry.by.toLowerCase());
+          const isAdvisor = actor?.role === "asesor";
+          let action = "Actualizó un contrato";
+          if (changes.some((change) => /Contrato creado y enviado a revisión legal/i.test(change))) action = "Creó un contrato";
+          else if (destination === "firmado") action = actor?.role === "legal" ? "Legal aprobó un contrato" : "Administración validó un contrato";
+          else if (destination === "observado") action = "Observó un contrato";
+          else if (destination === "revision") action = isAdvisor ? "Corrigió y reenvió un contrato" : "Revisó un contrato";
+          else if (destination === "anulado") action = "Anuló un contrato";
+          else if (changes.some((change) => /^Editó /.test(change))) action = isAdvisor ? "Editó un contrato" : "Actualizó datos de un contrato";
+          addActivity({ id: `contract:${contract.id}:${entry.at}:${index}`, at: entry.at, by: entry.by, fallbackName: contract.asesorNombre, action, href: `/contratos/${contract.id}` });
+        }
+      }
+
+      for (const closure of closures) {
+        for (const [index, entry] of (closure.history ?? []).entries()) {
+          const actor = usersByUsername.get(entry.changedBy.toLowerCase());
+          let action = "Revisó un cierre";
+          if (entry.status === "pendiente_revision") action = index === 0 ? "Registró un cierre" : entry.notes?.includes("reenvi") ? "Corrigió y reenvió un cierre" : "Actualizó un cierre";
+          else if (entry.status === "verificado") action = "Verificó un cierre";
+          else if (entry.status === "observado") action = "Observó un cierre";
+          else if (entry.status === "rechazado") action = "Rechazó un cierre";
+          else if (entry.status === "anulado") action = "Anuló un cierre";
+          if (actor?.role === "legal" && entry.status === "verificado") action = "Legal aprobó un cierre";
+          addActivity({ id: `closure:${closure.id}:${entry.changedAt}:${index}`, at: entry.changedAt, by: entry.changedBy, fallbackName: closure.registeredByName, action, href: `/cierres/${closure.id}` });
+        }
+      }
+
+      return {
+        summary: {
+          id: office.id,
+          name: office.name,
+          status: office.status,
+          closuresEnabled: Boolean(office.closuresEnabled),
+          contracts: contracts.length,
+          pendingContracts,
+          closures: closures.length,
+          pendingClosures,
+          users: officeUsers.length,
+        },
+        activities,
+      };
+    })));
+    const officeSummaries = officeData.map((data) => data.summary);
+    const recentActivities = officeData.flatMap((data) => data.activities).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
+    return <PlatformAdminDashboard offices={officeSummaries} adminName={adminName} activities={recentActivities} />;
+  }
   return withSessionTenant(session, async () => {
   if (session.role === "asesor") {
     const contracts = await listContracts({ asesor: session.username });
