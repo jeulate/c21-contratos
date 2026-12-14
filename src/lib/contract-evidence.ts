@@ -170,13 +170,20 @@ async function localDirectoryBytes(root: string): Promise<number> {
   return sizes.reduce((sum, size) => sum + size, 0);
 }
 
-/** Returns a short-lived cached total for the files stored under one office's storage folders. */
-export async function getOfficeStorageUsage(officeId: string): Promise<OfficeStorageUsage> {
+/** Reads the last known office storage total without starting a storage scan. */
+export async function getCachedOfficeStorageUsage(officeId: string): Promise<OfficeStorageUsage | null> {
   if (!safeSegment(officeId)) throw new Error("Identificador de oficina inválido.");
   const cacheKey = `office-storage-usage:${officeId}`;
   const cached = await redis.global.get<OfficeStorageUsage>(cacheKey);
+  return cached && Number.isFinite(cached.bytes) && cached.bytes >= 0 ? cached : null;
+}
+
+/** Returns a short-lived cached total for the files stored under one office's storage folders. */
+export async function getOfficeStorageUsage(officeId: string): Promise<OfficeStorageUsage> {
+  if (!safeSegment(officeId)) throw new Error("Identificador de oficina inválido.");
+  const cached = await getCachedOfficeStorageUsage(officeId);
   const cachedAt = cached ? Date.parse(cached.calculatedAt) : Number.NaN;
-  if (cached && Number.isFinite(cached.bytes) && cached.bytes >= 0 && Date.now() - cachedAt < officeStorageUsageTtlMs) return cached;
+  if (cached && Number.isFinite(cachedAt) && Date.now() - cachedAt < officeStorageUsageTtlMs) return cached;
 
   const mode = storageMode();
   const roots = [`offices/${officeId}`, `cierres/${officeId}`];
@@ -192,7 +199,7 @@ export async function getOfficeStorageUsage(officeId: string): Promise<OfficeSto
     calculatedAt: new Date().toISOString(),
     source: mode,
   };
-  await redis.global.set(cacheKey, result);
+  await redis.global.set(`office-storage-usage:${officeId}`, result);
   return result;
 }
 

@@ -149,15 +149,16 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
           </tbody>
         </table>
         </div>
-        <div className="flex flex-col gap-3 border-t border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      </section>
+      <div className="panel flex flex-col gap-3 overflow-visible px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <form action="/contratos" method="get" className="flex flex-wrap items-center gap-2">
             {filters.q?.trim() && <input type="hidden" name="q" value={filters.q.trim()} />}
             {selectedType && <input type="hidden" name="tipo" value={selectedType} />}
             {filters.estado && <input type="hidden" name="estado" value={filters.estado} />}
             <label htmlFor="perPage" className="text-xs text-ink-mute dark:text-carbon-400">Filas por página</label>
-            <select id="perPage" name="perPage" defaultValue={String(pageSize)} className="input h-10 w-24">
-              {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
+            <div className="w-24">
+              <CorporateSelect id="perPage" name="perPage" defaultValue={String(pageSize)} options={pageSizeOptions.map((size) => ({ value: String(size), label: String(size) }))} menuPlacement="top" triggerClassName="min-h-10 h-10 px-3" />
+            </div>
             <button type="submit" className="btn-ghost px-3 py-2 text-xs">Aplicar</button>
           </form>
           <nav aria-label="Paginación de contratos" className="flex items-center gap-2">
@@ -165,8 +166,7 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
             <span aria-live="polite" className="min-w-24 text-center text-xs tabular-nums text-ink-mute dark:text-carbon-400">Página {currentPage} de {pageCount}</span>
             {currentPage < pageCount ? <Link href={pageHref(currentPage + 1)} className="btn-ghost px-3 py-2 text-xs">Siguiente</Link> : <span aria-disabled="true" className="btn-ghost cursor-not-allowed px-3 py-2 text-xs opacity-50">Siguiente</span>}
           </nav>
-        </div>
-      </section>
+      </div>
     </div>
   );
   });

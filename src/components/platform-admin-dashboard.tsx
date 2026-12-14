@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 type OfficeSummary = {
   id: string;
@@ -160,6 +163,30 @@ function RecentActivityList({ activities }: { activities: RecentActivity[] }) {
 }
 
 export function PlatformAdminDashboard({ offices, adminName, activities }: { offices: OfficeSummary[]; adminName: string; activities: RecentActivity[] }) {
+  const [storageByOffice, setStorageByOffice] = useState<Record<string, { bytes: number; calculatedAt: string; source: "local" | "bunny" } | null>>(() => Object.fromEntries(
+    offices.map((office) => [office.id, office.storageBytes !== null && office.storageCalculatedAt && office.storageSource
+      ? { bytes: office.storageBytes, calculatedAt: office.storageCalculatedAt, source: office.storageSource }
+      : null]),
+  ));
+  const [storageRequest, setStorageRequest] = useState<"loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/platform-admin/storage-usage", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("No se pudo actualizar el almacenamiento.");
+        return response.json() as Promise<{ usage: Record<string, { bytes: number; calculatedAt: string; source: "local" | "bunny" } | null> }>;
+      })
+      .then((result) => {
+        setStorageByOffice((current) => Object.fromEntries(offices.map((office) => [office.id, result.usage[office.id] ?? current[office.id] ?? null])));
+        setStorageRequest("ready");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStorageRequest("failed");
+      });
+    return () => controller.abort();
+  }, [offices]);
+
   const activeCount = offices.filter((office) => office.status === "active").length;
   const totalContracts = offices.reduce((sum, office) => sum + office.contracts, 0);
   const pendingContracts = offices.reduce((sum, office) => sum + office.pendingContracts, 0);
@@ -210,7 +237,10 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
-              {offices.map((office) => <tr key={office.id} className="transition hover:bg-gold-50/30 dark:hover:bg-carbon-800/30">
+              {offices.map((office) => {
+                const usage = storageByOffice[office.id];
+                const isLoading = storageRequest === "loading" && !usage;
+                return <tr key={office.id} className="transition hover:bg-gold-50/30 dark:hover:bg-carbon-800/30">
                 <td className="px-5 py-4 sm:px-6">
                   <div className="flex items-center gap-3">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-100 text-sm font-semibold text-gold-800 dark:bg-gold-500/15 dark:text-gold-200">{office.name.trim().slice(0, 1).toLocaleUpperCase("es-BO")}</span>
@@ -228,12 +258,13 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
                 <td className="px-5 py-4"><span className="text-lg font-semibold tabular-nums text-ink dark:text-white">{office.closures.toLocaleString("es-BO")}</span></td>
                 <td className="px-5 py-4 sm:px-6"><PendingBar pending={office.pendingClosures} total={office.closures} label={`Cierres pendientes en ${office.name}`} /></td>
                 <td className="px-5 py-4 sm:px-6">
-                  <div className="min-w-36" title={office.storageCalculatedAt ? `Calculado ${new Date(office.storageCalculatedAt).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}` : "No se pudo consultar el almacenamiento"}>
-                    <p className={`text-sm font-semibold tabular-nums ${office.storageBytes === null ? "text-ink-mute dark:text-carbon-400" : "text-ink dark:text-white"}`}>{formatStorageSize(office.storageBytes)}</p>
-                    <p className="mt-1 max-w-44 truncate text-[11px] text-ink-mute dark:text-carbon-400">{office.storageSource === "bunny" ? "Bunny Storage" : office.storageSource === "local" ? "Almacenamiento local" : "Fuente sin conexión"}</p>
+                  <div className="min-w-36" title={usage?.calculatedAt ? `Calculado ${new Date(usage.calculatedAt).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}` : isLoading ? "Consultando Bunny Storage" : "No se pudo consultar el almacenamiento"}>
+                    <p className={`text-sm font-semibold tabular-nums ${usage ? "text-ink dark:text-white" : "text-ink-mute dark:text-carbon-400"}`}>{usage ? formatStorageSize(usage.bytes) : isLoading ? "Consultando…" : "No disponible"}</p>
+                    <p className="mt-1 max-w-44 truncate text-[11px] text-ink-mute dark:text-carbon-400">{usage?.source === "bunny" ? "Bunny Storage" : usage?.source === "local" ? "Almacenamiento local" : isLoading ? "Actualizando en segundo plano" : storageRequest === "failed" ? "Sin conexión" : "Fuente sin conexión"}</p>
                   </div>
                 </td>
-              </tr>)}
+                </tr>;
+              })}
             </tbody>
           </table>
         </div> : <div className="px-6 py-14 text-center">

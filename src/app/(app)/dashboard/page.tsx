@@ -13,7 +13,7 @@ import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures, listUnreadClosureReviewNotifications, type Closure } from "@/lib/closures";
 import { runWithTenantContext } from "@/lib/redis";
 import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
-import { getOfficeStorageUsage } from "@/lib/contract-evidence";
+import { getCachedOfficeStorageUsage } from "@/lib/contract-evidence";
 
 const timeZone = "America/La_Paz";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -225,8 +225,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         listContracts(),
         listClosures(),
         listUsers(),
-        getOfficeStorageUsage(office.id).catch((error) => {
-          console.error(`No se pudo calcular el almacenamiento de ${office.name}:`, error);
+        getCachedOfficeStorageUsage(office.id).catch((error) => {
+          console.error(`No se pudo leer el almacenamiento guardado de ${office.name}:`, error);
           return null;
         }),
       ]);

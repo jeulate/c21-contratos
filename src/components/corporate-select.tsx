@@ -18,6 +18,7 @@ export function CorporateSelect({
   disabled = false,
   containerClassName = "",
   triggerClassName = "",
+  menuPlacement = "bottom",
   ariaLabel,
 }: {
   id: string;
@@ -33,6 +34,7 @@ export function CorporateSelect({
   disabled?: boolean;
   containerClassName?: string;
   triggerClassName?: string;
+  menuPlacement?: "top" | "bottom";
   ariaLabel?: string;
   children?: ReactNode;
 }) {
@@ -137,7 +139,7 @@ export function CorporateSelect({
           <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      {open && <div className="absolute left-0 top-[calc(100%+0.4rem)] z-50 w-full overflow-hidden rounded-xl border border-gold-300 bg-white p-1.5 shadow-xl shadow-carbon-950/15 ring-1 ring-gold-500/10 dark:border-carbon-600 dark:bg-carbon-900 dark:shadow-black/40 dark:ring-gold-400/10">
+      {open && <div className={`absolute left-0 z-50 w-full overflow-hidden rounded-xl border border-gold-300 bg-white p-1.5 shadow-xl shadow-carbon-950/15 ring-1 ring-gold-500/10 dark:border-carbon-600 dark:bg-carbon-900 dark:shadow-black/40 dark:ring-gold-400/10 ${menuPlacement === "top" ? "bottom-[calc(100%+0.4rem)]" : "top-[calc(100%+0.4rem)]"}`}>
         {searchable && <div className="border-b border-stone-200 p-1.5 dark:border-carbon-700">
           <input
             type="search"
