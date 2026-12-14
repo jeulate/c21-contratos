@@ -63,14 +63,6 @@ function getSignedAt(contract: Contract) {
   return contract.estado === "firmado" ? contract.updatedAt : undefined;
 }
 
-function latestContractState(contract: Contract) {
-  const transitions = (contract.history ?? []).flatMap((entry) => (entry.changes ?? []).flatMap((change) => {
-    const match = change.match(/^Cambió estado de .+ a (.+)$/i);
-    return match && entry.at ? [{ state: match[1].trim().toLowerCase(), at: entry.at }] : [];
-  })).sort((a, b) => b.at.localeCompare(a.at));
-  return transitions[0]?.state ?? contract.estado;
-}
-
 function countBy<T>(items: T[], getKey: (item: T) => string) {
   const counts = new Map<string, number>();
   for (const item of items) {
@@ -240,10 +232,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       ]);
       const contracts = allContracts.filter((contract) => !contract.officeId || contract.officeId === office.id);
       const closures = allClosures.filter((closure) => closure.officeId === office.id);
-      const pendingContracts = contracts.filter((contract) => {
-        const state = latestContractState(contract);
-        return state === "revision" || state === "observado";
-      }).length;
+      // Solo "revision" espera aprobación interna. "observado" vuelve al asesor
+      // para que corrija el contrato y no debe contarse como pendiente de oficina.
+      const pendingContracts = contracts.filter((contract) => contract.estado === "revision").length;
       const pendingClosures = closures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").length;
       const officeUsers = users.filter((user) => !user.platformAdmin);
       const usersByUsername = new Map(officeUsers.map((user) => [user.username.toLowerCase(), user]));

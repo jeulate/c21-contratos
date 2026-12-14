@@ -160,7 +160,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
       <section aria-label="Indicadores globales" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
         <NumberCard label="Oficinas creadas" value={offices.length} detail={`${activeCount} activas · ${offices.length - activeCount} inactivas`} icon="offices" />
         <NumberCard label="Contratos registrados" value={totalContracts} detail="Total de todas las oficinas" icon="contracts" tone="blue" />
-        <NumberCard label="Contratos pendientes" value={pendingContracts} detail={`${percent(pendingContracts, totalContracts)}% del total · en revisión u observados`} icon="review" tone="amber" />
+        <NumberCard label="Contratos pendientes" value={pendingContracts} detail={`${percent(pendingContracts, totalContracts)}% del total · en revisión`} icon="review" tone="amber" />
         <NumberCard label="Cierres pendientes" value={pendingClosures} detail={`${percent(pendingClosures, totalClosures)}% del total · en revisión u observados`} icon="closures" tone="green" />
       </section>
 
@@ -173,7 +173,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6">
           <div>
             <h2 className="text-base font-semibold text-ink dark:text-white">Rendimiento por oficina</h2>
-            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Pendientes según el último estado registrado. El almacenamiento suma las carpetas de contratos y cierres.</p>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Pendientes de aprobación en estado de revisión; los observados esperan corrección del asesor. El almacenamiento suma contratos y cierres.</p>
           </div>
           <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold tabular-nums text-ink-soft dark:bg-carbon-800 dark:text-carbon-300">{offices.length} {offices.length === 1 ? "oficina" : "oficinas"}</span>
           <Link href="/empresas" className="btn-ghost inline-flex items-center gap-2">Administrar oficinas <span aria-hidden="true">→</span></Link>

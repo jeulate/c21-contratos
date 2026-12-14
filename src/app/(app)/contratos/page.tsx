@@ -7,7 +7,9 @@ import { StateBadge } from "@/components/badge";
 import { AdvisorObservationNotifications } from "@/components/advisor-observation-notifications";
 import { AdvisorSignedContractNotifications } from "@/components/advisor-signed-contract-notifications";
 
-export default async function ContratosPage({ searchParams }: { searchParams: Promise<{ q?: string; tipo?: string; estado?: string }> }) {
+const pageSizeOptions = [10, 20, 50, 100];
+
+export default async function ContratosPage({ searchParams }: { searchParams: Promise<{ q?: string; tipo?: string; estado?: string; page?: string; perPage?: string }> }) {
   const s = await requireSession();
   return withSessionTenant(s, async () => {
   const filters = await searchParams;
@@ -31,6 +33,23 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
       (!filters.estado || c.estado === filters.estado) &&
       (!q || [c.cliente, c.propiedad, c.id, c.asesorNombre].some((v) => v.toLowerCase().includes(q))),
   );
+  const requestedPageSize = Number(filters.perPage);
+  const pageSize = pageSizeOptions.includes(requestedPageSize) ? requestedPageSize : 10;
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const requestedPage = Number(filters.page);
+  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, pageCount) : 1;
+  const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const firstVisible = rows.length ? (currentPage - 1) * pageSize + 1 : 0;
+  const lastVisible = Math.min(currentPage * pageSize, rows.length);
+  const pageHref = (page: number) => {
+    const params = new URLSearchParams();
+    if (filters.q?.trim()) params.set("q", filters.q.trim());
+    if (selectedType) params.set("tipo", selectedType);
+    if (filters.estado) params.set("estado", filters.estado);
+    params.set("perPage", String(pageSize));
+    params.set("page", String(page));
+    return `/contratos?${params.toString()}`;
+  };
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -58,6 +77,7 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
       <AdvisorSignedContractNotifications contracts={all} isAdvisor={s.role === "asesor"} readContractIds={readSignedNotifications} />
 
       <form className="panel grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(220px,1fr)_minmax(170px,220px)_minmax(160px,200px)_auto] xl:items-end">
+        <input type="hidden" name="perPage" value={pageSize} />
         <div>
           <label className="label" htmlFor="q">Buscar</label>
           <input id="q" name="q" defaultValue={filters.q} placeholder="Cliente, propiedad o código" className="input" />
@@ -78,7 +98,7 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
 
       <section className="panel overflow-hidden">
         <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">
-          <div><h2 className="text-sm font-semibold text-ink dark:text-white">Listado de contratos</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{rows.length} resultado{rows.length === 1 ? "" : "s"}</p></div>
+          <div><h2 className="text-sm font-semibold text-ink dark:text-white">Listado de contratos</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Mostrando {firstVisible}–{lastVisible} de {rows.length} resultado{rows.length === 1 ? "" : "s"}</p></div>
         </div>
         <div className="overflow-x-auto">
         <table className="w-full min-w-[1080px]">
@@ -90,7 +110,7 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
-            {rows.map((c) => (
+            {pageRows.map((c) => (
               <tr key={c.id} className="transition hover:bg-gold-50/60 dark:hover:bg-carbon-800/50">
                 <td className="td"><Link href={`/contratos/${c.id}`} className="font-medium underline decoration-gold-500 underline-offset-2">{c.id}</Link></td>
                 <td className="td">{typeLabel(c.tipo)}</td>
@@ -128,6 +148,23 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
             )}
           </tbody>
         </table>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <form action="/contratos" method="get" className="flex flex-wrap items-center gap-2">
+            {filters.q?.trim() && <input type="hidden" name="q" value={filters.q.trim()} />}
+            {selectedType && <input type="hidden" name="tipo" value={selectedType} />}
+            {filters.estado && <input type="hidden" name="estado" value={filters.estado} />}
+            <label htmlFor="perPage" className="text-xs text-ink-mute dark:text-carbon-400">Filas por página</label>
+            <div className="w-28">
+              <CorporateSelect id="perPage" name="perPage" defaultValue={String(pageSize)} options={pageSizeOptions.map((size) => ({ value: String(size), label: String(size) }))} />
+            </div>
+            <button type="submit" className="btn-ghost px-3 py-2 text-xs">Aplicar</button>
+          </form>
+          <nav aria-label="Paginación de contratos" className="flex items-center gap-2">
+            {currentPage > 1 ? <Link href={pageHref(currentPage - 1)} className="btn-ghost px-3 py-2 text-xs">Anterior</Link> : <span aria-disabled="true" className="btn-ghost cursor-not-allowed px-3 py-2 text-xs opacity-50">Anterior</span>}
+            <span aria-live="polite" className="min-w-24 text-center text-xs tabular-nums text-ink-mute dark:text-carbon-400">Página {currentPage} de {pageCount}</span>
+            {currentPage < pageCount ? <Link href={pageHref(currentPage + 1)} className="btn-ghost px-3 py-2 text-xs">Siguiente</Link> : <span aria-disabled="true" className="btn-ghost cursor-not-allowed px-3 py-2 text-xs opacity-50">Siguiente</span>}
+          </nav>
         </div>
       </section>
     </div>
