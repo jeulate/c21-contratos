@@ -36,6 +36,7 @@ function isActiveLink(pathname: string, href: string) {
 
 const pageName: Record<string, string> = {
   "/dashboard": "Dashboard",
+  "/configuracion-seo": "SEO del sitio",
   "/contratos": "Contratos",
   "/contratos/nuevo": "Nuevo contrato",
   "/usuarios": "Usuarios",
