@@ -235,6 +235,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       // Solo "revision" espera aprobación interna. "observado" vuelve al asesor
       // para que corrija el contrato y no debe contarse como pendiente de oficina.
       const pendingContracts = contracts.filter((contract) => contract.estado === "revision").length;
+      const approvedContracts = contracts.filter((contract) => contract.estado === "firmado").length;
+      const rejectedContracts = contracts.filter((contract) => contract.estado === "observado").length;
+      const canceledContracts = contracts.filter((contract) => contract.estado === "anulado").length;
       const pendingClosures = closures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").length;
       const officeUsers = users.filter((user) => !user.platformAdmin);
       const usersByUsername = new Map(officeUsers.map((user) => [user.username.toLowerCase(), user]));
@@ -296,6 +299,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           closuresEnabled: Boolean(office.closuresEnabled),
           contracts: contracts.length,
           pendingContracts,
+          approvedContracts,
+          rejectedContracts,
+          canceledContracts,
           closures: closures.length,
           pendingClosures,
           users: officeUsers.length,

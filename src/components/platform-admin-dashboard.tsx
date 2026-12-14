@@ -8,6 +8,9 @@ type OfficeSummary = {
   closuresEnabled: boolean;
   contracts: number;
   pendingContracts: number;
+  approvedContracts: number;
+  rejectedContracts: number;
+  canceledContracts: number;
   closures: number;
   pendingClosures: number;
   users: number;
@@ -97,6 +100,22 @@ function PendingBar({ pending, total, label }: { pending: number; total: number;
   );
 }
 
+function ContractStatusSummary({ office }: { office: OfficeSummary }) {
+  const statuses = [
+    { label: "Pendientes", value: office.pendingContracts, tone: "text-amber-700 dark:text-amber-300" },
+    { label: "Aprobados", value: office.approvedContracts, tone: "text-emerald-700 dark:text-emerald-300" },
+    { label: "Observados / rechazados", value: office.rejectedContracts, tone: "text-rose-700 dark:text-rose-300" },
+    { label: "Anulados", value: office.canceledContracts, tone: "text-ink-mute dark:text-carbon-300" },
+  ];
+
+  return <div className="grid min-w-[260px] grid-cols-2 gap-x-4 gap-y-2" aria-label={`Estados de contratos de ${office.name}`}>
+    {statuses.map((status) => <div key={status.label} className="flex items-center justify-between gap-2 text-xs">
+      <span className="truncate text-ink-mute dark:text-carbon-400">{status.label}</span>
+      <strong className={`tabular-nums ${status.tone}`}>{status.value.toLocaleString("es-BO")}</strong>
+    </div>)}
+  </div>;
+}
+
 const officeColors = ["#BEAF87", "#1f9d77", "#5b8def", "#d76b67", "#a78bfa", "#e79b40", "#42a5c5", "#cf6f9e"];
 const roleLabels = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" } as const;
 
@@ -173,18 +192,18 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6">
           <div>
             <h2 className="text-base font-semibold text-ink dark:text-white">Rendimiento por oficina</h2>
-            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Pendientes de aprobación en estado de revisión; los observados esperan corrección del asesor. El almacenamiento suma contratos y cierres.</p>
+            <p className="mt-1 max-w-3xl text-xs text-ink-mute dark:text-carbon-400">Pendientes, aprobados y anulados reflejan el estado actual. “Observados / rechazados” cuenta contratos devueltos al asesor para corrección. Los borradores no se incluyen en este resumen; el almacenamiento suma contratos y cierres.</p>
           </div>
           <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold tabular-nums text-ink-soft dark:bg-carbon-800 dark:text-carbon-300">{offices.length} {offices.length === 1 ? "oficina" : "oficinas"}</span>
           <Link href="/empresas" className="btn-ghost inline-flex items-center gap-2">Administrar oficinas <span aria-hidden="true">→</span></Link>
         </div>
         {offices.length ? <div className="overflow-x-auto">
-          <table className="w-full min-w-[1120px] border-collapse text-left">
+          <table className="w-full min-w-[1320px] border-collapse text-left">
             <thead className="bg-stone-50 text-[11px] font-semibold uppercase tracking-wide text-ink-mute dark:bg-carbon-950/70 dark:text-carbon-400">
               <tr>
                 <th className="px-5 py-3 sm:px-6">Oficina</th>
                 <th className="px-5 py-3">Contratos</th>
-                <th className="px-5 py-3">Pendientes de contrato</th>
+                <th className="px-5 py-3">Estado de contratos</th>
                 <th className="px-5 py-3">Cierres</th>
                 <th className="px-5 py-3 sm:px-6">Pendientes de cierre</th>
                 <th className="px-5 py-3 sm:px-6">Almacenamiento</th>
@@ -205,7 +224,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
                   </div>
                 </td>
                 <td className="px-5 py-4"><span className="text-lg font-semibold tabular-nums text-ink dark:text-white">{office.contracts.toLocaleString("es-BO")}</span></td>
-                <td className="px-5 py-4"><PendingBar pending={office.pendingContracts} total={office.contracts} label={`Contratos pendientes en ${office.name}`} /></td>
+                <td className="px-5 py-4"><ContractStatusSummary office={office} /></td>
                 <td className="px-5 py-4"><span className="text-lg font-semibold tabular-nums text-ink dark:text-white">{office.closures.toLocaleString("es-BO")}</span></td>
                 <td className="px-5 py-4 sm:px-6"><PendingBar pending={office.pendingClosures} total={office.closures} label={`Cierres pendientes en ${office.name}`} /></td>
                 <td className="px-5 py-4 sm:px-6">

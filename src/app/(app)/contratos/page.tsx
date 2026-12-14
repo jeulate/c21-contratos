@@ -155,9 +155,9 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
             {selectedType && <input type="hidden" name="tipo" value={selectedType} />}
             {filters.estado && <input type="hidden" name="estado" value={filters.estado} />}
             <label htmlFor="perPage" className="text-xs text-ink-mute dark:text-carbon-400">Filas por página</label>
-            <div className="w-28">
-              <CorporateSelect id="perPage" name="perPage" defaultValue={String(pageSize)} options={pageSizeOptions.map((size) => ({ value: String(size), label: String(size) }))} />
-            </div>
+            <select id="perPage" name="perPage" defaultValue={String(pageSize)} className="input h-10 w-24">
+              {pageSizeOptions.map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
             <button type="submit" className="btn-ghost px-3 py-2 text-xs">Aplicar</button>
           </form>
           <nav aria-label="Paginación de contratos" className="flex items-center gap-2">
