@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 type OfficeSummary = {
@@ -9,6 +10,19 @@ type OfficeSummary = {
   pendingContracts: number;
   closures: number;
   pendingClosures: number;
+  users: number;
+};
+
+type RecentActivity = {
+  id: string;
+  at: string;
+  actor: string;
+  username: string;
+  role: "admin" | "administrativo" | "legal" | "asesor";
+  office: string;
+  action: string;
+  href: string;
+  hasPhoto: boolean;
 };
 
 function percent(part: number, total: number) {
@@ -71,7 +85,50 @@ function PendingBar({ pending, total, label }: { pending: number; total: number;
   );
 }
 
-export function PlatformAdminDashboard({ offices }: { offices: OfficeSummary[] }) {
+const officeColors = ["#BEAF87", "#1f9d77", "#5b8def", "#d76b67", "#a78bfa", "#e79b40", "#42a5c5", "#cf6f9e"];
+const roleLabels = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" } as const;
+
+function UsersByOffice({ offices }: { offices: OfficeSummary[] }) {
+  const total = offices.reduce((sum, office) => sum + office.users, 0);
+  let offset = 0;
+  const segments = offices.map((office, index) => {
+    const start = offset;
+    offset += total ? office.users / total * 100 : 0;
+    return `${officeColors[index % officeColors.length]} ${start}% ${offset}%`;
+  });
+  return <section className="panel min-h-[300px] p-5 sm:p-6">
+    <h2 className="text-base font-semibold text-ink dark:text-white">Usuarios por oficina</h2>
+    <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Distribución de usuarios registrados en cada oficina.</p>
+    <div className="mt-6 flex flex-wrap items-center justify-center gap-7 sm:justify-between">
+      <div className="relative h-40 w-40 shrink-0 rounded-full" style={{ background: total ? `conic-gradient(${segments.join(",")})` : "conic-gradient(#e7e5e4 0 100%)" }} role="img" aria-label={`${total} usuarios distribuidos en ${offices.length} oficinas`}>
+        <div className="absolute inset-[18px] grid place-content-center rounded-full bg-white text-center dark:bg-carbon-900"><strong className="text-2xl tabular-nums text-ink dark:text-white">{total.toLocaleString("es-BO")}</strong><span className="text-[10px] text-ink-mute dark:text-carbon-400">usuarios</span></div>
+      </div>
+      <ul className="min-w-[150px] flex-1 space-y-3">
+        {offices.map((office, index) => <li key={office.id} className="flex items-center justify-between gap-3 text-xs"><span className="flex min-w-0 items-center gap-2 text-ink-soft dark:text-carbon-300"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: officeColors[index % officeColors.length] }} /><span className="truncate">{office.name}</span></span><span className="font-semibold tabular-nums text-ink dark:text-carbon-100">{office.users}</span></li>)}
+        {!offices.length && <li className="text-sm text-ink-mute dark:text-carbon-400">No hay oficinas registradas.</li>}
+      </ul>
+    </div>
+  </section>;
+}
+
+function RecentActivityList({ activities }: { activities: RecentActivity[] }) {
+  return <section className="panel min-h-[300px] overflow-hidden">
+    <div className="border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6"><h2 className="text-base font-semibold text-ink dark:text-white">Actividad reciente</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Últimos movimientos registrados en las oficinas.</p></div>
+    <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
+      {activities.map((activity) => {
+        const initials = activity.actor.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toLocaleUpperCase("es-BO")).join("");
+        return <li key={activity.id} className="flex min-w-0 items-center gap-3 px-5 py-4 sm:px-6">
+          {activity.hasPhoto ? <Image src={`/api/advisors/${encodeURIComponent(activity.username)}/avatar`} alt={`Foto de ${activity.actor}`} width={42} height={42} unoptimized className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white dark:ring-carbon-800" /> : <span aria-label={`Avatar de ${activity.actor}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gold-100 text-xs font-semibold text-gold-800 ring-2 ring-white dark:bg-gold-500/15 dark:text-gold-200 dark:ring-carbon-800">{initials || "U"}</span>}
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink dark:text-white">{activity.actor}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">{activity.office} · {roleLabels[activity.role]}</p><Link href={activity.href} className="mt-1 inline-block max-w-full truncate text-xs font-medium text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">{activity.action}</Link></div>
+          <time dateTime={activity.at} className="shrink-0 text-right text-[11px] tabular-nums text-ink-mute dark:text-carbon-400">{new Date(activity.at).toLocaleDateString("es-BO", { timeZone: "America/La_Paz", day: "2-digit", month: "short" })}<span className="mt-1 block">{new Date(activity.at).toLocaleTimeString("es-BO", { timeZone: "America/La_Paz", hour: "2-digit", minute: "2-digit" })}</span></time>
+        </li>;
+      })}
+      {!activities.length && <li className="px-5 py-12 text-center text-sm text-ink-mute dark:text-carbon-400">Todavía no hay actividad registrada.</li>}
+    </ul>
+  </section>;
+}
+
+export function PlatformAdminDashboard({ offices, adminName, activities }: { offices: OfficeSummary[]; adminName: string; activities: RecentActivity[] }) {
   const activeCount = offices.filter((office) => office.status === "active").length;
   const totalContracts = offices.reduce((sum, office) => sum + office.contracts, 0);
   const pendingContracts = offices.reduce((sum, office) => sum + office.pendingContracts, 0);
@@ -83,13 +140,9 @@ export function PlatformAdminDashboard({ offices }: { offices: OfficeSummary[] }
       <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold-700 dark:text-gold-300">Administración global</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-3xl">Resumen de la plataforma</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-3xl">Hola {adminName}</h1>
           <p className="mt-2 max-w-2xl text-sm text-ink-mute dark:text-carbon-400">Actividad y pendientes consolidados de las oficinas registradas.</p>
         </div>
-        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-soft dark:border-carbon-700 dark:bg-carbon-900 dark:text-carbon-300">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          Vista exclusiva de administrador de plataforma
-        </span>
       </header>
 
       <section aria-label="Indicadores globales" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
@@ -98,6 +151,11 @@ export function PlatformAdminDashboard({ offices }: { offices: OfficeSummary[] }
         <NumberCard label="Contratos pendientes" value={pendingContracts} detail={`${percent(pendingContracts, totalContracts)}% del total · en revisión u observados`} icon="review" tone="amber" />
         <NumberCard label="Cierres pendientes" value={pendingClosures} detail={`${percent(pendingClosures, totalClosures)}% del total · en revisión u observados`} icon="closures" tone="green" />
       </section>
+
+      <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,1.15fr)]">
+        <UsersByOffice offices={offices} />
+        <RecentActivityList activities={activities.slice(0, 5)} />
+      </div>
 
       <section className="panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6">
