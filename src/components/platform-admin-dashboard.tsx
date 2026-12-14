@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 type OfficeSummary = {
   id: string;
@@ -8,9 +11,15 @@ type OfficeSummary = {
   closuresEnabled: boolean;
   contracts: number;
   pendingContracts: number;
+  approvedContracts: number;
+  rejectedContracts: number;
+  canceledContracts: number;
   closures: number;
   pendingClosures: number;
   users: number;
+  storageBytes: number | null;
+  storageCalculatedAt: string | null;
+  storageSource: "local" | "bunny" | null;
 };
 
 type RecentActivity = {
@@ -27,6 +36,15 @@ type RecentActivity = {
 
 function percent(part: number, total: number) {
   return total ? Math.round((part / total) * 100) : 0;
+}
+
+function formatStorageSize(bytes: number | null) {
+  if (bytes === null) return "No disponible";
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / (1024 ** unitIndex);
+  return `${value.toLocaleString("es-BO", { maximumFractionDigits: unitIndex > 0 ? 2 : 0 })} ${units[unitIndex]}`;
 }
 
 function NumberCard({
@@ -85,6 +103,22 @@ function PendingBar({ pending, total, label }: { pending: number; total: number;
   );
 }
 
+function ContractStatusSummary({ office }: { office: OfficeSummary }) {
+  const statuses = [
+    { label: "Pendientes", value: office.pendingContracts, tone: "text-amber-700 dark:text-amber-300" },
+    { label: "Aprobados", value: office.approvedContracts, tone: "text-emerald-700 dark:text-emerald-300" },
+    { label: "Observados / rechazados", value: office.rejectedContracts, tone: "text-rose-700 dark:text-rose-300" },
+    { label: "Anulados", value: office.canceledContracts, tone: "text-ink-mute dark:text-carbon-300" },
+  ];
+
+  return <div className="grid min-w-[260px] grid-cols-2 gap-x-4 gap-y-2" aria-label={`Estados de contratos de ${office.name}`}>
+    {statuses.map((status) => <div key={status.label} className="flex items-center justify-between gap-2 text-xs">
+      <span className="truncate text-ink-mute dark:text-carbon-400">{status.label}</span>
+      <strong className={`tabular-nums ${status.tone}`}>{status.value.toLocaleString("es-BO")}</strong>
+    </div>)}
+  </div>;
+}
+
 const officeColors = ["#BEAF87", "#1f9d77", "#5b8def", "#d76b67", "#a78bfa", "#e79b40", "#42a5c5", "#cf6f9e"];
 const roleLabels = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" } as const;
 
@@ -129,6 +163,30 @@ function RecentActivityList({ activities }: { activities: RecentActivity[] }) {
 }
 
 export function PlatformAdminDashboard({ offices, adminName, activities }: { offices: OfficeSummary[]; adminName: string; activities: RecentActivity[] }) {
+  const [storageByOffice, setStorageByOffice] = useState<Record<string, { bytes: number; calculatedAt: string; source: "local" | "bunny" } | null>>(() => Object.fromEntries(
+    offices.map((office) => [office.id, office.storageBytes !== null && office.storageCalculatedAt && office.storageSource
+      ? { bytes: office.storageBytes, calculatedAt: office.storageCalculatedAt, source: office.storageSource }
+      : null]),
+  ));
+  const [storageRequest, setStorageRequest] = useState<"loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/platform-admin/storage-usage", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("No se pudo actualizar el almacenamiento.");
+        return response.json() as Promise<{ usage: Record<string, { bytes: number; calculatedAt: string; source: "local" | "bunny" } | null> }>;
+      })
+      .then((result) => {
+        setStorageByOffice((current) => Object.fromEntries(offices.map((office) => [office.id, result.usage[office.id] ?? current[office.id] ?? null])));
+        setStorageRequest("ready");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStorageRequest("failed");
+      });
+    return () => controller.abort();
+  }, [offices]);
+
   const activeCount = offices.filter((office) => office.status === "active").length;
   const totalContracts = offices.reduce((sum, office) => sum + office.contracts, 0);
   const pendingContracts = offices.reduce((sum, office) => sum + office.pendingContracts, 0);
@@ -148,7 +206,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
       <section aria-label="Indicadores globales" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
         <NumberCard label="Oficinas creadas" value={offices.length} detail={`${activeCount} activas · ${offices.length - activeCount} inactivas`} icon="offices" />
         <NumberCard label="Contratos registrados" value={totalContracts} detail="Total de todas las oficinas" icon="contracts" tone="blue" />
-        <NumberCard label="Contratos pendientes" value={pendingContracts} detail={`${percent(pendingContracts, totalContracts)}% del total · en revisión u observados`} icon="review" tone="amber" />
+        <NumberCard label="Contratos pendientes" value={pendingContracts} detail={`${percent(pendingContracts, totalContracts)}% del total · en revisión`} icon="review" tone="amber" />
         <NumberCard label="Cierres pendientes" value={pendingClosures} detail={`${percent(pendingClosures, totalClosures)}% del total · en revisión u observados`} icon="closures" tone="green" />
       </section>
 
@@ -161,24 +219,28 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6">
           <div>
             <h2 className="text-base font-semibold text-ink dark:text-white">Rendimiento por oficina</h2>
-            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los pendientes incluyen registros en revisión y observados.</p>
+            <p className="mt-1 max-w-3xl text-xs text-ink-mute dark:text-carbon-400">Pendientes, aprobados y anulados reflejan el estado actual. “Observados / rechazados” cuenta contratos devueltos al asesor para corrección. Los borradores no se incluyen en este resumen; el almacenamiento suma contratos y cierres.</p>
           </div>
           <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold tabular-nums text-ink-soft dark:bg-carbon-800 dark:text-carbon-300">{offices.length} {offices.length === 1 ? "oficina" : "oficinas"}</span>
           <Link href="/empresas" className="btn-ghost inline-flex items-center gap-2">Administrar oficinas <span aria-hidden="true">→</span></Link>
         </div>
         {offices.length ? <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] border-collapse text-left">
+          <table className="w-full min-w-[1320px] border-collapse text-left">
             <thead className="bg-stone-50 text-[11px] font-semibold uppercase tracking-wide text-ink-mute dark:bg-carbon-950/70 dark:text-carbon-400">
               <tr>
                 <th className="px-5 py-3 sm:px-6">Oficina</th>
                 <th className="px-5 py-3">Contratos</th>
-                <th className="px-5 py-3">Pendientes de contrato</th>
+                <th className="px-5 py-3">Estado de contratos</th>
                 <th className="px-5 py-3">Cierres</th>
                 <th className="px-5 py-3 sm:px-6">Pendientes de cierre</th>
+                <th className="px-5 py-3 sm:px-6">Almacenamiento</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
-              {offices.map((office) => <tr key={office.id} className="transition hover:bg-gold-50/30 dark:hover:bg-carbon-800/30">
+              {offices.map((office) => {
+                const usage = storageByOffice[office.id];
+                const isLoading = storageRequest === "loading" && !usage;
+                return <tr key={office.id} className="transition hover:bg-gold-50/30 dark:hover:bg-carbon-800/30">
                 <td className="px-5 py-4 sm:px-6">
                   <div className="flex items-center gap-3">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-100 text-sm font-semibold text-gold-800 dark:bg-gold-500/15 dark:text-gold-200">{office.name.trim().slice(0, 1).toLocaleUpperCase("es-BO")}</span>
@@ -192,10 +254,17 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
                   </div>
                 </td>
                 <td className="px-5 py-4"><span className="text-lg font-semibold tabular-nums text-ink dark:text-white">{office.contracts.toLocaleString("es-BO")}</span></td>
-                <td className="px-5 py-4"><PendingBar pending={office.pendingContracts} total={office.contracts} label={`Contratos pendientes en ${office.name}`} /></td>
+                <td className="px-5 py-4"><ContractStatusSummary office={office} /></td>
                 <td className="px-5 py-4"><span className="text-lg font-semibold tabular-nums text-ink dark:text-white">{office.closures.toLocaleString("es-BO")}</span></td>
                 <td className="px-5 py-4 sm:px-6"><PendingBar pending={office.pendingClosures} total={office.closures} label={`Cierres pendientes en ${office.name}`} /></td>
-              </tr>)}
+                <td className="px-5 py-4 sm:px-6">
+                  <div className="min-w-36" title={usage?.calculatedAt ? `Calculado ${new Date(usage.calculatedAt).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}` : isLoading ? "Consultando Bunny Storage" : "No se pudo consultar el almacenamiento"}>
+                    <p className={`text-sm font-semibold tabular-nums ${usage ? "text-ink dark:text-white" : "text-ink-mute dark:text-carbon-400"}`}>{usage ? formatStorageSize(usage.bytes) : isLoading ? "Consultando…" : "No disponible"}</p>
+                    <p className="mt-1 max-w-44 truncate text-[11px] text-ink-mute dark:text-carbon-400">{usage?.source === "bunny" ? "Bunny Storage" : usage?.source === "local" ? "Almacenamiento local" : isLoading ? "Actualizando en segundo plano" : storageRequest === "failed" ? "Sin conexión" : "Fuente sin conexión"}</p>
+                  </div>
+                </td>
+                </tr>;
+              })}
             </tbody>
           </table>
         </div> : <div className="px-6 py-14 text-center">
