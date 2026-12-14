@@ -10,7 +10,7 @@ import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { getUser, listUsers } from "@/lib/users";
 import { getOffice, listOffices } from "@/lib/offices";
-import { listClosures, listUnreadClosureReviewNotifications } from "@/lib/closures";
+import { listClosures, listUnreadClosureReviewNotifications, type Closure } from "@/lib/closures";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
 import { runWithTenantContext } from "@/lib/redis";
 import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
@@ -43,6 +43,16 @@ function shiftDate(date: string, amount: number) {
   return shifted.toISOString().slice(0, 10);
 }
 
+function shiftMonth(month: string, amount: number) {
+  const shifted = new Date(`${month}-01T12:00:00Z`);
+  shifted.setUTCMonth(shifted.getUTCMonth() + amount);
+  return shifted.toISOString().slice(0, 7);
+}
+
+function monthKey(value?: string) {
+  return value ? boliviaDate(new Date(value)).slice(0, 7) : undefined;
+}
+
 function dayDistance(from: string, to: string) {
   return Math.floor((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 }
@@ -73,14 +83,30 @@ function MetricIcon({ kind }: { kind: "documents" | "signed" | "review" | "money
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">{paths[kind]}</svg>;
 }
 
-function MetricCard({ label, value, sub, kind, detail }: { label: string; value: string | number; sub: string; kind: "documents" | "signed" | "review" | "money" | "expiry"; detail?: string }) {
+function MetricSparkline({ values, change }: { values: number[]; change: number | null }) {
+  const max = Math.max(1, ...values);
+  const points = values.map((value, index) => `${index ? "L" : "M"} ${index * 8} ${25 - value / max * 21}`).join(" ");
+  const up = change === null || change >= 0;
+  return <div className="flex shrink-0 flex-col items-end gap-1" title={change === null ? "Sin registros el mes anterior" : "Comparación mensual con el mes anterior"}>
+    <svg viewBox="0 0 40 28" role="img" aria-label={change === null ? "Tendencia mensual: nuevo registro" : `Tendencia mensual: ${up ? "crecimiento" : "decrecimiento"} de ${Math.abs(change).toLocaleString("es-BO", { maximumFractionDigits: 1 })}%`} className="h-7 w-10 overflow-visible">
+      <path d={points} fill="none" stroke={up ? "#1f9d77" : "#d76b67"} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      {values.length > 0 && <circle cx={(values.length - 1) * 8} cy={25 - values[values.length - 1] / max * 21} r="2" fill={up ? "#1f9d77" : "#d76b67"} />}
+    </svg>
+    <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${up ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300"}`}>
+      {change === null ? "Nuevo" : `${change > 0 ? "+" : ""}${change.toLocaleString("es-BO", { maximumFractionDigits: 1 })}%`}
+    </span>
+    <span className="text-[9px] text-ink-mute dark:text-carbon-500">vs mes anterior</span>
+  </div>;
+}
+
+function MetricCard({ label, value, sub, kind, detail, trend }: { label: string; value: string | number; sub: string; kind: "documents" | "signed" | "review" | "money" | "expiry"; detail?: string; trend?: { values: number[]; change: number | null } }) {
   return (
     <section className="panel relative flex min-h-36 min-w-0 flex-col justify-center overflow-hidden p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-ink-mute dark:text-carbon-400">{label}</p>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300"><MetricIcon kind={kind} /></span>
       </div>
-      <p className="mt-3 break-words text-xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-2xl">{value}</p>
+      <div className="mt-2 flex min-w-0 items-center justify-between gap-2"><p className="min-w-0 break-words text-xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-2xl">{value}</p>{trend && <MetricSparkline values={trend.values} change={trend.change} />}</div>
       <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{sub}</p>
       {detail && <p className="mt-3 text-xs tabular-nums text-ink-soft dark:text-carbon-300">{detail}</p>}
       <span aria-hidden="true" className="absolute -bottom-8 -right-5 h-24 w-24 rounded-full bg-gold-100/50 blur-2xl dark:bg-gold-500/10" />
@@ -143,6 +169,22 @@ function StatusChart({ data }: { data: [string, number][] }) {
       </div>
     </section>
   );
+}
+
+function PendingContractsPanel({ contracts, title, description }: { contracts: Contract[]; title: string; description: string }) {
+  return <section aria-label={title} className="panel min-w-0 overflow-hidden">
+    <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6"><div className="min-w-0"><h2 className="text-sm font-semibold text-ink dark:text-white">{title}</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{description}</p></div><span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-900 dark:bg-gold-500/15 dark:text-gold-200">{contracts.length}</span></div>
+    {contracts.length ? <ul className="max-h-[224px] divide-y divide-stone-100 overflow-y-auto dark:divide-carbon-800">{contracts.slice(0, 5).map((contract) => <li key={contract.id} className="flex min-w-0 items-center justify-between gap-3 px-5 py-3 sm:px-6"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{contract.cliente}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">#{contract.id} · {contract.asesorNombre}</p></div><Link href={`/contratos/${contract.id}`} className="btn-ghost shrink-0 px-3 py-1.5 text-xs">Revisar</Link></li>)}</ul> : <p className="px-5 py-8 text-center text-sm text-ink-mute dark:text-carbon-400">No hay contratos pendientes de aprobación.</p>}
+    {contracts.length > 5 && <div className="border-t border-stone-100 px-5 py-3 dark:border-carbon-800 sm:px-6"><Link href="/contratos" className="text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los contratos →</Link></div>}
+  </section>;
+}
+
+function PendingClosuresPanel({ closures }: { closures: Closure[] }) {
+  return <section aria-label="Cierres pendientes de aprobación" className="panel min-w-0 overflow-hidden">
+    <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6"><div className="min-w-0"><h2 className="text-sm font-semibold text-ink dark:text-white">Cierres por revisar</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Declaratorias que esperan validación administrativa.</p></div><span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-900 dark:bg-gold-500/15 dark:text-gold-200">{closures.length}</span></div>
+    {closures.length ? <ul className="max-h-[224px] divide-y divide-stone-100 overflow-y-auto dark:divide-carbon-800">{closures.slice(0, 5).map((closure) => <li key={closure.id} className="flex min-w-0 items-center justify-between gap-3 px-5 py-3 sm:px-6"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{closure.transactionType} · {closure.propertyId}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">{closure.registeredByName} · {closure.propertyAddress}</p></div><Link href={`/cierres/${closure.id}`} className="btn-ghost shrink-0 px-3 py-1.5 text-xs">Revisar</Link></li>)}</ul> : <p className="px-5 py-8 text-center text-sm text-ink-mute dark:text-carbon-400">No hay cierres pendientes de aprobación.</p>}
+    {closures.length > 5 && <div className="border-t border-stone-100 px-5 py-3 dark:border-carbon-800 sm:px-6"><Link href="/cierres" className="text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los cierres →</Link></div>}
+  </section>;
 }
 
 function BarRanking({ title, data }: { title: string; data: [string, number][] }) {
@@ -280,6 +322,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const [allContracts, exchangeRate, users, currencyCatalog] = await Promise.all([listContracts(), getDashboardExchangeRate(), listUsers(), getCurrencyCatalog()]);
+  const office = session.officeId ? await getOffice(session.officeId) : null;
+  const closuresEnabledForOffice = ["admin", "administrativo"].includes(session.role) && Boolean(office?.closuresEnabled);
+  const allClosures = closuresEnabledForOffice ? await listClosures() : [];
+  const pendingClosures = allClosures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const isInRange = (value?: string) => Boolean(value && boliviaDate(new Date(value)) >= from && boliviaDate(new Date(value)) <= to);
   const createdInRange = allContracts.filter((contract) => isInRange(contract.createdAt));
   const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
@@ -294,11 +340,32 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const signedWithoutRate = signedInRange.filter((contract) => !bobPerCurrency.has(contract.moneda)).length;
   const signedBob = signedInRange.reduce((sum, contract) => sum + contract.monto * (bobPerCurrency.get(contract.moneda) ?? 0), 0);
   const signedUsd = signedBob / exchangeRate;
+  const comparisonMonths = Array.from({ length: 6 }, (_, index) => shiftMonth(to.slice(0, 7), index - 5));
+  const monthlyCreated = new Map(comparisonMonths.map((month) => [month, 0]));
+  const monthlySigned = new Map(comparisonMonths.map((month) => [month, 0]));
+  const monthlySignedAmount = new Map(comparisonMonths.map((month) => [month, 0]));
+  for (const contract of allContracts) {
+    const createdMonth = monthKey(contract.createdAt);
+    if (createdMonth && monthlyCreated.has(createdMonth)) monthlyCreated.set(createdMonth, (monthlyCreated.get(createdMonth) ?? 0) + 1);
+    if (contract.estado !== "firmado") continue;
+    const signedMonth = monthKey(getSignedAt(contract));
+    if (!signedMonth || !monthlySigned.has(signedMonth)) continue;
+    monthlySigned.set(signedMonth, (monthlySigned.get(signedMonth) ?? 0) + 1);
+    monthlySignedAmount.set(signedMonth, (monthlySignedAmount.get(signedMonth) ?? 0) + contract.monto * (bobPerCurrency.get(contract.moneda) ?? 0));
+  }
+  const monthChange = (values: number[]) => {
+    const previous = values.at(-2) ?? 0;
+    const current = values.at(-1) ?? 0;
+    return previous === 0 ? current === 0 ? 0 : null : ((current - previous) / previous) * 100;
+  };
+  const createdMetricTrend = comparisonMonths.map((month) => monthlyCreated.get(month) ?? 0);
+  const signedMetricTrend = comparisonMonths.map((month) => monthlySigned.get(month) ?? 0);
+  const signedAmountMetricTrend = comparisonMonths.map((month) => monthlySignedAmount.get(month) ?? 0);
   const byStatus = countBy(createdInRange, (contract) => contract.estado);
   const byType = countBy(createdInRange, (contract) => contract.tipo);
   const byAdvisor = countBy(createdInRange, (contract) => contract.asesorNombre);
   const advisorByUsername = new Map(users.filter((user) => user.role === "asesor").map((user) => [user.username, user]));
-  const recent = [...createdInRange].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
+  const recent = [...createdInRange].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
 
   const totalDays = Math.max(1, dayDistance(from, to) + 1);
   const bucketCount = Math.min(8, totalDays);
@@ -318,26 +385,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     if (contract.estado === "firmado" && isInRange(signedAt)) trend[bucketFor(boliviaDate(new Date(signedAt!)))].signed += 1;
   }
 
-  const pendingLegal = session.role === "legal"
-    ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    : [];
-  const pendingVerification = ["admin", "administrativo"].includes(session.role)
+  const pendingReviewContracts = ["legal", "admin", "administrativo"].includes(session.role)
     ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     : [];
   const dateRangeLabel = `${new Date(`${from}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })} – ${new Date(`${to}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })}`;
   const selectedTab = hasCustomRange ? "custom" : period;
   const periodHref = (value: "week" | "month" | "year") => `/dashboard?period=${value}`;
+  const contractsQueueTitle = session.role === "legal" ? "Contratos por revisar" : "Contratos pendientes de aprobación";
+  const contractsQueueDescription = session.role === "legal" ? "Pendientes de revisión legal." : "Pendientes de validación administrativa.";
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      {session.role === "legal" && <section aria-label="Notificaciones para Legal" aria-live="polite" className="panel overflow-hidden border-amber-300 dark:border-gold-500/40">
-        <div className="border-b border-amber-200 bg-amber-50 px-5 py-4 dark:border-carbon-800 dark:bg-gold-500/10 sm:px-6">
-          <h2 className="text-sm font-bold text-amber-950 dark:text-gold-100">Notificaciones · contratos por revisar</h2>
-          <p className="mt-1 text-sm text-amber-900 dark:text-carbon-200">{pendingLegal.length ? `${pendingLegal.length} contrato${pendingLegal.length === 1 ? "" : "s"} esperan revisión o fueron reenviados por el asesor.` : "No hay contratos pendientes de revisión legal."}</p>
-        </div>
-        {pendingLegal.length > 0 && <ul className="divide-y divide-stone-100 dark:divide-carbon-800">{pendingLegal.slice(0, 4).map((contract) => <li key={contract.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="min-w-0"><p className="text-sm font-semibold text-ink dark:text-white">Contrato enviado a revisión · {contract.cliente}</p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Código {contract.id} · {contract.asesorNombre} · {new Date(contract.updatedAt).toLocaleString("es-BO", { timeZone })}</p></div><Link href={`/contratos/${contract.id}`} className="btn-ghost shrink-0">Revisar</Link></li>)}</ul>}
-      </section>}
-
       <section className="panel overflow-hidden">
         <div className="flex flex-col gap-5 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6 lg:flex-row lg:items-start lg:justify-between">
           <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-700 dark:text-gold-300">Rendimiento operativo</p><h2 className="mt-1 text-lg font-semibold text-ink dark:text-white">Resumen general</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{dateRangeLabel} · datos de contratos</p></div>
@@ -355,57 +413,42 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {rangeError && <p role="alert" className="text-sm text-red-600 dark:text-red-300 sm:self-center">{rangeError}</p>}
         </form>
         <div className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
-          <MetricCard label="Contratos registrados" value={createdInRange.length} sub="Registrados dentro del periodo" kind="documents" />
-          <MetricCard label="Firmados en el periodo" value={signedInRange.length} sub="Según fecha de aprobación legal" kind="signed" />
+          <MetricCard label="Contratos registrados" value={createdInRange.length} sub="Registrados dentro del periodo" kind="documents" trend={{ values: createdMetricTrend, change: monthChange(createdMetricTrend) }} />
+          <MetricCard label="Firmados en el periodo" value={signedInRange.length} sub="Según fecha de aprobación legal" kind="signed" trend={{ values: signedMetricTrend, change: monthChange(signedMetricTrend) }} />
           <MetricCard label="En revisión" value={reviewingInRange.length} sub="Pendientes entre los registros del periodo" kind="review" />
-          <MetricCard label="Monto firmado" value={`Bs. ${signedBob.toLocaleString("es-BO", { maximumFractionDigits: 2 })}`} sub={signedWithoutRate ? `${signedWithoutRate} contrato(s) excluido(s): divisa sin equivalencia configurada` : "Equivalente consolidado en bolivianos"} kind="money" detail={`USD ${signedUsd.toLocaleString("es-BO", { maximumFractionDigits: 2 })} · T.C. ${exchangeRate.toLocaleString("es-BO", { maximumFractionDigits: 4 })} Bs./USD`} />
+          <MetricCard label="Monto firmado" value={`Bs. ${signedBob.toLocaleString("es-BO", { maximumFractionDigits: 2 })}`} sub={signedWithoutRate ? `${signedWithoutRate} contrato(s) excluido(s): divisa sin equivalencia configurada` : "Equivalente consolidado en bolivianos"} kind="money" detail={`USD ${signedUsd.toLocaleString("es-BO", { maximumFractionDigits: 2 })} · T.C. ${exchangeRate.toLocaleString("es-BO", { maximumFractionDigits: 4 })} Bs./USD`} trend={{ values: signedAmountMetricTrend, change: monthChange(signedAmountMetricTrend) }} />
           <MetricCard label="Próximos a vencer" value={expiringSoon.length} sub={`Vencen en los próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} kind="expiry" />
         </div>
       </section>
 
-      <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.8fr)]">
-        <TrendChart data={trend} />
+      <div className={`grid min-w-0 items-stretch gap-4 ${closuresEnabledForOffice ? "xl:grid-cols-3" : "md:grid-cols-2"}`}>
+        <PendingContractsPanel contracts={pendingReviewContracts} title={contractsQueueTitle} description={contractsQueueDescription} />
+        {closuresEnabledForOffice && <PendingClosuresPanel closures={pendingClosures} />}
         <StatusChart data={byStatus} />
       </div>
 
-      <div className={`grid gap-4 ${["admin", "administrativo"].includes(session.role) ? "xl:grid-cols-3" : "xl:grid-cols-2"}`}>
-        <BarRanking title="Tipos de contrato" data={byType.map(([id, value]) => [typeLabel(id), value])} />
-        <BarRanking title="Contratos por asesor" data={byAdvisor} />
-        {["admin", "administrativo"].includes(session.role) && <section aria-label="Contratos pendientes de aprobación" className="panel p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div><h2 className="text-sm font-semibold text-ink dark:text-white">Requieren aprobación</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los 3 pendientes más recientes</p></div>
-            <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold tabular-nums text-amber-900 dark:bg-gold-500/15 dark:text-gold-200">{pendingVerification.length}</span>
-          </div>
-          {pendingVerification.length > 0 ? <ul className="mt-4 divide-y divide-stone-100 dark:divide-carbon-800">
-            {pendingVerification.slice(0, 3).map((contract) => <li key={contract.id} className="flex min-w-0 items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-              <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{contract.cliente}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">#{contract.id} · {contract.asesorNombre}</p></div>
-              <Link href={`/contratos/${contract.id}`} className="shrink-0 text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Verificar</Link>
-            </li>)}
-          </ul> : <p className="mt-6 rounded-lg bg-stone-50 px-3 py-6 text-center text-sm text-ink-mute dark:bg-carbon-950/60 dark:text-carbon-400">No hay contratos pendientes de aprobación.</p>}
-          {pendingVerification.length > 3 && <Link href="/contratos" className="mt-4 inline-flex text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los contratos →</Link>}
-        </section>}
+      <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.8fr)]">
+        <TrendChart data={trend} />
+        <section className="panel min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6"><div><h2 className="text-sm font-semibold text-ink dark:text-white">Actividad reciente</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los últimos cinco contratos registrados en el periodo.</p></div><Link href="/contratos" className="shrink-0 text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ver contratos →</Link></div>
+          <ul className="max-h-[220px] divide-y divide-stone-100 overflow-y-auto [scrollbar-gutter:stable] dark:divide-carbon-800">
+            {recent.map((contract) => {
+              const advisor = advisorByUsername.get(contract.asesor.toLowerCase());
+              const photoId = advisor?.advisorProfile?.photoId;
+              const avatar = photoId ? `/api/advisors/${encodeURIComponent(contract.asesor)}/avatar` : undefined;
+              return <li key={contract.id} className="flex items-center gap-3 px-5 py-3 transition hover:bg-gold-50/40 dark:hover:bg-carbon-800/40 sm:gap-4 sm:px-6">
+                <AdvisorAvatar src={avatar} name={advisor?.advisorProfile?.fullName || contract.asesorNombre} />
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink dark:text-white">{advisor?.advisorProfile?.fullName || contract.asesorNombre}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">Registró <Link href={`/contratos/${contract.id}`} className="font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">#{contract.id}</Link> · {contract.cliente}</p></div>
+                <div className="hidden shrink-0 sm:block"><StateBadge id={contract.estado} /></div>
+                <time dateTime={contract.createdAt} className="shrink-0 text-right text-xs tabular-nums text-ink-mute dark:text-carbon-400">{new Date(contract.createdAt).toLocaleDateString("es-BO", { timeZone })}<span className="mt-1 block">{new Date(contract.createdAt).toLocaleTimeString("es-BO", { timeZone, hour: "2-digit", minute: "2-digit" })}</span></time>
+              </li>;
+            })}
+            {!recent.length && <li className="px-5 py-12 text-center text-sm text-ink-mute dark:text-carbon-400">No hay contratos registrados en las fechas seleccionadas.</li>}
+          </ul>
+        </section>
       </div>
 
-      <section className="panel overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">
-          <div><h2 className="text-sm font-semibold text-ink dark:text-white">Actividad reciente</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Asesores que registraron contratos durante el periodo</p></div>
-          <Link href="/contratos" className="shrink-0 text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ver contratos →</Link>
-        </div>
-        <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
-          {recent.map((contract) => {
-            const advisor = advisorByUsername.get(contract.asesor.toLowerCase());
-            const photoId = advisor?.advisorProfile?.photoId;
-            const avatar = photoId ? `/api/advisors/${encodeURIComponent(contract.asesor)}/avatar` : undefined;
-            return <li key={contract.id} className="flex items-center gap-3 px-5 py-4 transition hover:bg-gold-50/40 dark:hover:bg-carbon-800/40 sm:gap-4 sm:px-6">
-              <AdvisorAvatar src={avatar} name={advisor?.advisorProfile?.fullName || contract.asesorNombre} />
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink dark:text-white">{advisor?.advisorProfile?.fullName || contract.asesorNombre}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">Registró <Link href={`/contratos/${contract.id}`} className="font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">#{contract.id}</Link> · {contract.cliente}</p></div>
-              <div className="hidden shrink-0 sm:block"><StateBadge id={contract.estado} /></div>
-              <time dateTime={contract.createdAt} className="shrink-0 text-right text-xs tabular-nums text-ink-mute dark:text-carbon-400">{new Date(contract.createdAt).toLocaleDateString("es-BO", { timeZone })}<span className="mt-1 block">{new Date(contract.createdAt).toLocaleTimeString("es-BO", { timeZone, hour: "2-digit", minute: "2-digit" })}</span></time>
-            </li>;
-          })}
-          {!recent.length && <li className="px-5 py-12 text-center text-sm text-ink-mute dark:text-carbon-400">No hay contratos registrados en las fechas seleccionadas.</li>}
-        </ul>
-      </section>
+      <div className="grid min-w-0 gap-4 xl:grid-cols-2"><BarRanking title="Tipos de contrato" data={byType.map(([id, value]) => [typeLabel(id), value])} /><BarRanking title="Contratos por asesor" data={byAdvisor} /></div>
     </div>
   );
   });
