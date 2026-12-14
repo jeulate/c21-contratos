@@ -154,7 +154,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
 
       <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,1.15fr)]">
         <UsersByOffice offices={offices} />
-        <RecentActivityList activities={activities.slice(0, 5)} />
+        <RecentActivityList activities={activities.slice(0, 3)} />
       </div>
 
       <section className="panel overflow-hidden">

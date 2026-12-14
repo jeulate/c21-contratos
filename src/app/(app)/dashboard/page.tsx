@@ -8,7 +8,7 @@ import { DashboardDateRangePicker } from "@/components/dashboard-date-range-pick
 import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
-import { listUsers } from "@/lib/users";
+import { getUser, listUsers } from "@/lib/users";
 import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures, listUnreadClosureReviewNotifications } from "@/lib/closures";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
@@ -171,6 +171,8 @@ function AdvisorAvatar({ src, name }: { src?: string; name: string }) {
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string }> }) {
   const session = await requireSession(["admin", "administrativo", "legal", "asesor"]);
   if (session.platformAdmin) {
+    const platformAdmin = await getUser(session.username);
+    const adminName = platformAdmin?.advisorProfile?.fullName?.trim() || session.name;
     const offices = await listOffices();
     const officeData = await Promise.all(offices.map(async (office) => runWithTenantContext(office.id, async () => {
       const [allContracts, allClosures, users] = await Promise.all([listContracts(), listClosures(), listUsers()]);
@@ -246,8 +248,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       };
     })));
     const officeSummaries = officeData.map((data) => data.summary);
-    const recentActivities = officeData.flatMap((data) => data.activities).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
-    return <PlatformAdminDashboard offices={officeSummaries} adminName={session.name} activities={recentActivities} />;
+    const recentActivities = officeData.flatMap((data) => data.activities).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
+    return <PlatformAdminDashboard offices={officeSummaries} adminName={adminName} activities={recentActivities} />;
   }
   return withSessionTenant(session, async () => {
   if (session.role === "asesor") {
