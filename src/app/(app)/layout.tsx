@@ -50,6 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
       ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
       ...(session.platformAdmin && hasEnabledClosureOffice ? [{ href: "/cierres", label: "Cierres de oficinas", icon: "closures" as const }] : []),
+      ...(session.platformAdmin ? [{ href: "/configuracion-seo", label: "SEO del sitio", icon: "contracts" as const }] : []),
     ]),
   ];
   const profileUser = session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? await getUser(session.username) : null;
