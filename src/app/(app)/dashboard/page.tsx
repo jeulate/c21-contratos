@@ -13,6 +13,7 @@ import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures, listUnreadClosureReviewNotifications, type Closure } from "@/lib/closures";
 import { runWithTenantContext } from "@/lib/redis";
 import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
+import { getOfficeStorageUsage } from "@/lib/contract-evidence";
 
 const timeZone = "America/La_Paz";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,6 +61,14 @@ function getSignedAt(contract: Contract) {
   const event = contract.history?.findLast((item) => item.changes.some((change) => /\ba firmado\s*$/i.test(change)));
   if (event?.at) return event.at;
   return contract.estado === "firmado" ? contract.updatedAt : undefined;
+}
+
+function latestContractState(contract: Contract) {
+  const transitions = (contract.history ?? []).flatMap((entry) => (entry.changes ?? []).flatMap((change) => {
+    const match = change.match(/^Cambió estado de .+ a (.+)$/i);
+    return match && entry.at ? [{ state: match[1].trim().toLowerCase(), at: entry.at }] : [];
+  })).sort((a, b) => b.at.localeCompare(a.at));
+  return transitions[0]?.state ?? contract.estado;
 }
 
 function countBy<T>(items: T[], getKey: (item: T) => string) {
@@ -220,10 +229,21 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     const adminName = platformAdmin?.advisorProfile?.fullName?.trim() || session.name;
     const offices = await listOffices();
     const officeData = await Promise.all(offices.map(async (office) => runWithTenantContext(office.id, async () => {
-      const [allContracts, allClosures, users] = await Promise.all([listContracts(), listClosures(), listUsers()]);
+      const [allContracts, allClosures, users, storageUsage] = await Promise.all([
+        listContracts(),
+        listClosures(),
+        listUsers(),
+        getOfficeStorageUsage(office.id).catch((error) => {
+          console.error(`No se pudo calcular el almacenamiento de ${office.name}:`, error);
+          return null;
+        }),
+      ]);
       const contracts = allContracts.filter((contract) => !contract.officeId || contract.officeId === office.id);
       const closures = allClosures.filter((closure) => closure.officeId === office.id);
-      const pendingContracts = contracts.filter((contract) => contract.estado === "revision" || contract.estado === "observado").length;
+      const pendingContracts = contracts.filter((contract) => {
+        const state = latestContractState(contract);
+        return state === "revision" || state === "observado";
+      }).length;
       const pendingClosures = closures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").length;
       const officeUsers = users.filter((user) => !user.platformAdmin);
       const usersByUsername = new Map(officeUsers.map((user) => [user.username.toLowerCase(), user]));
@@ -288,6 +308,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           closures: closures.length,
           pendingClosures,
           users: officeUsers.length,
+          storageBytes: storageUsage?.bytes ?? null,
+          storageCalculatedAt: storageUsage?.calculatedAt ?? null,
+          storageSource: storageUsage?.source ?? null,
         },
         activities,
       };

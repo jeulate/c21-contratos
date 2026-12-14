@@ -11,6 +11,9 @@ type OfficeSummary = {
   closures: number;
   pendingClosures: number;
   users: number;
+  storageBytes: number | null;
+  storageCalculatedAt: string | null;
+  storageSource: "local" | "bunny" | null;
 };
 
 type RecentActivity = {
@@ -27,6 +30,15 @@ type RecentActivity = {
 
 function percent(part: number, total: number) {
   return total ? Math.round((part / total) * 100) : 0;
+}
+
+function formatStorageSize(bytes: number | null) {
+  if (bytes === null) return "No disponible";
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / (1024 ** unitIndex);
+  return `${value.toLocaleString("es-BO", { maximumFractionDigits: unitIndex > 0 ? 2 : 0 })} ${units[unitIndex]}`;
 }
 
 function NumberCard({
@@ -161,13 +173,13 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6">
           <div>
             <h2 className="text-base font-semibold text-ink dark:text-white">Rendimiento por oficina</h2>
-            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los pendientes incluyen registros en revisión y observados.</p>
+            <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Pendientes según el último estado registrado. El almacenamiento suma las carpetas de contratos y cierres.</p>
           </div>
           <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold tabular-nums text-ink-soft dark:bg-carbon-800 dark:text-carbon-300">{offices.length} {offices.length === 1 ? "oficina" : "oficinas"}</span>
           <Link href="/empresas" className="btn-ghost inline-flex items-center gap-2">Administrar oficinas <span aria-hidden="true">→</span></Link>
         </div>
         {offices.length ? <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] border-collapse text-left">
+          <table className="w-full min-w-[1120px] border-collapse text-left">
             <thead className="bg-stone-50 text-[11px] font-semibold uppercase tracking-wide text-ink-mute dark:bg-carbon-950/70 dark:text-carbon-400">
               <tr>
                 <th className="px-5 py-3 sm:px-6">Oficina</th>
@@ -175,6 +187,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
                 <th className="px-5 py-3">Pendientes de contrato</th>
                 <th className="px-5 py-3">Cierres</th>
                 <th className="px-5 py-3 sm:px-6">Pendientes de cierre</th>
+                <th className="px-5 py-3 sm:px-6">Almacenamiento</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
@@ -195,6 +208,12 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
                 <td className="px-5 py-4"><PendingBar pending={office.pendingContracts} total={office.contracts} label={`Contratos pendientes en ${office.name}`} /></td>
                 <td className="px-5 py-4"><span className="text-lg font-semibold tabular-nums text-ink dark:text-white">{office.closures.toLocaleString("es-BO")}</span></td>
                 <td className="px-5 py-4 sm:px-6"><PendingBar pending={office.pendingClosures} total={office.closures} label={`Cierres pendientes en ${office.name}`} /></td>
+                <td className="px-5 py-4 sm:px-6">
+                  <div className="min-w-36" title={office.storageCalculatedAt ? `Calculado ${new Date(office.storageCalculatedAt).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}` : "No se pudo consultar el almacenamiento"}>
+                    <p className={`text-sm font-semibold tabular-nums ${office.storageBytes === null ? "text-ink-mute dark:text-carbon-400" : "text-ink dark:text-white"}`}>{formatStorageSize(office.storageBytes)}</p>
+                    <p className="mt-1 max-w-44 truncate text-[11px] text-ink-mute dark:text-carbon-400">{office.storageSource === "bunny" ? "Bunny Storage" : office.storageSource === "local" ? "Almacenamiento local" : "Fuente sin conexión"}</p>
+                  </div>
+                </td>
               </tr>)}
             </tbody>
           </table>
