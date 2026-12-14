@@ -16,7 +16,7 @@ function Icon({ name, className = "h-5 w-5" }: { name: AppLink["icon"] | "menu" 
     contracts: <><path d="M7 3.75h7l4 4v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
     users: <><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20" /><circle cx="9.5" cy="7" r="3.5" /><path d="M17 11a3.5 3.5 0 0 0 0-7m4 16v-1.5a4 4 0 0 0-3-3.87" /></>,
     new: <><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M12 8v8m-4-4h8" /></>,
-    closures: <><path d="M6 3.75h12a1.5 1.5 0 0 1 1.5 1.5v14.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V5.25A1.5 1.5 0 0 1 6 3.75Z" /><path d="M8 8h8M8 12h8M8 16h4" /><path d="M8 2v3m8-3v3" /></>,
+    closures: <><path d="M18.12 14.378a1.26 1.26 0 0 0-1.26-1.26h-.66a1.44 1.44 0 0 0-1.44 1.44v.254c0 .6.372 1.138.934 1.348l1.492.56c.562.21.934.748.934 1.348v.255a1.44 1.44 0 0 1-1.44 1.44h-.66a1.26 1.26 0 0 1-1.26-1.26m1.68 1.26v1.117m0-8.88v1.118m-6.435 6.802h-3.83a1.44 1.44 0 0 1-1.44-1.44v-1.259a4.32 4.32 0 0 1 4.32-4.32h.976m5.419-6.33a3.45 3.45 0 1 1-6.902 0 3.45 3.45 0 0 1 6.902 0Z" /></>,
     menu: <><path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" /></>,
     logout: <><path strokeLinecap="round" strokeLinejoin="round" d="M10 17l5-5-5-5m5 5H3" /><path strokeLinecap="round" d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /></>,
     chevron: <path strokeLinecap="round" strokeLinejoin="round" d="m9 18 6-6-6-6" />,
@@ -27,6 +27,13 @@ function Icon({ name, className = "h-5 w-5" }: { name: AppLink["icon"] | "menu" 
 }
 
 const roleName: Record<Role, string> = { admin: "Administrador", administrativo: "Administrativo", legal: "Legal", asesor: "Asesor" };
+
+function isActiveLink(pathname: string, href: string) {
+  return pathname === href ||
+    (href === "/contratos" && pathname.startsWith("/contratos/") && pathname !== "/contratos/nuevo") ||
+    (href === "/plantillas" && pathname.startsWith("/plantillas/"));
+}
+
 const pageName: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/contratos": "Contratos",
@@ -35,7 +42,7 @@ const pageName: Record<string, string> = {
   "/empresas": "Oficinas",
   "/perfil": "Mi perfil",
   "/configuracion-contratos": "Configuración de contratos",
-  "/gestion-contratos": "Gestión de contratos",
+  "/gestion-contratos": "Contratos habilitados",
   "/cierres": "Gestión de cierres",
   "/cierres/nueva": "Declarar cierre",
   "/cierres/asesores": "Asesores de cierres",
@@ -61,7 +68,10 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [closuresOpen, setClosuresOpen] = useState(pathname.startsWith("/cierres"));
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    Captaciones: ["/contratos", "/plantillas", "/configuracion-contratos", "/gestion-contratos"].some((route) => pathname === route || pathname.startsWith(`${route}/`)),
+    "Gestión de cierres": pathname.startsWith("/cierres"),
+  }));
   const pageTitle = pageName[pathname] ?? (pathname.startsWith("/contratos/") ? "Detalle de contrato" : pathname.startsWith("/plantillas/") ? "Plantilla legal" : "C21 Contratos");
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 
@@ -88,16 +98,17 @@ export function AppShell({
             if (link.group) {
               const groupLinks = links.filter((item) => item.group === link.group);
               if (link !== groupLinks[0]) return null;
-              const groupActive = groupLinks.some((item) => pathname === item.href);
+              const groupActive = groupLinks.some((item) => isActiveLink(pathname, item.href));
+              const groupOpen = openGroups[link.group] ?? false;
               return <div key={link.group}>
-                <button type="button" title={collapsed ? link.group : undefined} aria-expanded={closuresOpen} onClick={() => { if (collapsed) { setCollapsed(false); setClosuresOpen(true); } else setClosuresOpen((open) => !open); }} className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 ${groupActive ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-soft hover:bg-stone-50 dark:text-carbon-400 dark:hover:bg-carbon-800"}`}>
-                  <Icon name="closures" className="h-[19px] w-[19px] shrink-0" /> <span className={collapsed ? "lg:hidden" : ""}>{link.group}</span>
-                  <span className={`ml-auto transition-transform ${closuresOpen ? "rotate-90" : ""} ${collapsed ? "lg:hidden" : ""}`}><Icon name="chevron" className="h-4 w-4" /></span>
+                <button type="button" title={collapsed ? link.group : undefined} aria-expanded={groupOpen} onClick={() => { if (collapsed) setCollapsed(false); setOpenGroups((groups) => ({ ...groups, [link.group!]: collapsed || !groups[link.group!] })); }} className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 ${groupActive ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-soft hover:bg-stone-50 dark:text-carbon-400 dark:hover:bg-carbon-800"}`}>
+                  <Icon name={link.group === "Captaciones" ? "contracts" : "closures"} className="h-[19px] w-[19px] shrink-0" /> <span className={collapsed ? "lg:hidden" : ""}>{link.group}</span>
+                  <span className={`ml-auto transition-transform ${groupOpen ? "rotate-90" : ""} ${collapsed ? "lg:hidden" : ""}`}><Icon name="chevron" className="h-4 w-4" /></span>
                 </button>
-                {closuresOpen && <div className={`${collapsed ? "lg:hidden" : ""} ml-5 mt-1 space-y-1 border-l border-stone-200 pl-2 dark:border-carbon-700`}>{groupLinks.map((child) => <Link key={child.href} href={child.href} onClick={() => setMobileOpen(false)} aria-current={pathname === child.href ? "page" : undefined} className={`block rounded-lg px-3 py-2 text-xs font-medium ${pathname === child.href ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-mute hover:bg-stone-50 dark:text-carbon-400 dark:hover:bg-carbon-800"}`}>{child.label}</Link>)}</div>}
+                {groupOpen && <div className={`${collapsed ? "lg:hidden" : ""} ml-5 mt-1 space-y-1 border-l border-stone-200 pl-2 dark:border-carbon-700`}>{groupLinks.map((child) => { const childActive = isActiveLink(pathname, child.href); return <Link key={child.href} href={child.href} onClick={() => setMobileOpen(false)} aria-current={childActive ? "page" : undefined} className={`block rounded-lg px-3 py-2 text-xs font-medium ${childActive ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-mute hover:bg-stone-50 dark:text-carbon-400 dark:hover:bg-carbon-800"}`}>{child.label}</Link>; })}</div>}
               </div>;
             }
-            const active = pathname === link.href || (link.href === "/contratos" && pathname.startsWith("/contratos/") && pathname !== "/contratos/nuevo") || (link.href === "/plantillas" && pathname.startsWith("/plantillas/"));
+            const active = isActiveLink(pathname, link.href);
             return (
               <Link
                 key={link.href}
