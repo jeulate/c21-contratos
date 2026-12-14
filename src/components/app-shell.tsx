@@ -71,8 +71,10 @@ export function AppShell({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
     Captaciones: ["/contratos", "/plantillas", "/configuracion-contratos", "/gestion-contratos"].some((route) => pathname === route || pathname.startsWith(`${route}/`)),
     "Gestión de cierres": pathname.startsWith("/cierres"),
+    Cierres: pathname.startsWith("/cierres"),
   }));
-  const pageTitle = pageName[pathname] ?? (pathname.startsWith("/contratos/") ? "Detalle de contrato" : pathname.startsWith("/plantillas/") ? "Plantilla legal" : "C21 Contratos");
+  const advisorPageNames: Record<string, string> = { "/dashboard": "Panel", "/contratos": "Mis Contratos", "/perfil": "Mi Perfil" };
+  const pageTitle = (user.role === "asesor" ? advisorPageNames[pathname] : undefined) ?? pageName[pathname] ?? (pathname.startsWith("/contratos/") ? "Detalle de contrato" : pathname.startsWith("/plantillas/") ? "Plantilla legal" : "C21 Contratos");
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 
   return (

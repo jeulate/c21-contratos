@@ -10,10 +10,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const hasEnabledClosureOffice = session.platformAdmin
     ? (await listOffices()).some((item) => item.closuresEnabled)
     : Boolean(office?.closuresEnabled);
+  const isAdvisor = session.role === "asesor" && !session.platformAdmin;
   const isOfficeAdmin = !session.platformAdmin && (session.role === "admin" || session.role === "administrativo");
   const links = [
-    ...(isStaff(session) || session.role === "asesor" ? [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" as const }] : []),
-    ...(isOfficeAdmin ? [
+    ...(isStaff(session) || isAdvisor ? [{ href: "/dashboard", label: isAdvisor ? "Panel" : "Dashboard", icon: "dashboard" as const }] : []),
+    ...(isAdvisor ? [
+      { href: "/contratos/nuevo", label: "Nuevo contrato", icon: "new" as const, group: "Captaciones" },
+      { href: "/contratos", label: "Mis Contratos", icon: "contracts" as const, group: "Captaciones" },
+      ...(office?.closuresEnabled ? [
+        { href: "/cierres/nueva", label: "Declarar cierre", icon: "closures" as const, group: "Cierres" },
+        { href: "/cierres", label: "Mis Cierres", icon: "closures" as const, group: "Cierres" },
+      ] : []),
+      { href: "/perfil", label: "Mi Perfil", icon: "users" as const },
+    ] : isOfficeAdmin ? [
       { href: "/contratos/nuevo", label: "Nuevo contrato", icon: "new" as const, group: "Captaciones" },
       { href: "/contratos", label: "Contratos", icon: "contracts" as const, group: "Captaciones" },
       { href: "/plantillas", label: "Plantillas legales", icon: "contracts" as const, group: "Captaciones" },
@@ -41,10 +50,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ...(session.role === "admin" || session.role === "administrativo" ? [{ href: "/usuarios", label: "Usuarios", icon: "users" as const }] : []),
       ...(session.platformAdmin ? [{ href: "/empresas", label: "Empresas", icon: "users" as const }] : []),
       ...(session.platformAdmin && hasEnabledClosureOffice ? [{ href: "/cierres", label: "Cierres de oficinas", icon: "closures" as const }] : []),
-      ...(session.role === "asesor" && !session.platformAdmin && office?.closuresEnabled ? [
-        { href: "/cierres", label: "Mis cierres", icon: "closures" as const },
-        { href: "/cierres/nueva", label: "Declarar cierre", icon: "closures" as const },
-      ] : []),
     ]),
   ];
   const profileUser = session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? await getUser(session.username) : null;
