@@ -15,7 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
   const image = settings.imageUrl ? [{ url: settings.imageUrl, width: 1200, height: 630, alt: settings.title }] : undefined;
   const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  const siteUrl = configuredSiteUrl || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://c21-contratos.vercel.app");
+  const siteUrl =
+    configuredSiteUrl ||
+    (process.env.VERCEL_ENV === "production"
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "c21-contratos.vercel.app"}`
+      : process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : "https://c21-contratos.vercel.app");
 
   return {
     metadataBase: new URL(siteUrl),
