@@ -15,6 +15,7 @@ import { DEFAULT_COUNTRY_CALLING_CODES, DEFAULT_IDENTITY_CITIES, DEFAULT_PROPERT
 import { SubmitButton } from "./submit-button";
 import { ContractEvidenceUploader } from "./contract-evidence-uploader";
 import { CorporateSelect } from "./corporate-select";
+import { ContractAmountInput } from "./contract-amount-input";
 import { ContractPhoneInput } from "./contract-phone-input";
 import { initialOwnerDocumentType } from "@/lib/owner-documents";
 import { OwnerDocumentField } from "./owner-document-field";
@@ -211,27 +212,32 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
         </div></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="label" htmlFor="monto">{templateBased ? amountLabel : "Monto"}</label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {canChangeCurrency && !contract ? <div className="sm:w-56">
-                <label className="label" htmlFor="moneda">Divisa del contrato</label>
-                <CorporateSelect
+            <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-2 sm:gap-3">
+              <div className="min-w-0">
+                <label className="label whitespace-nowrap" htmlFor="moneda">Divisa del contrato</label>
+                {canChangeCurrency && !contract ? <CorporateSelect
                   id="moneda"
                   name="moneda"
                   value={selectedCurrency}
                   onValueChange={setSelectedCurrencyCode}
                   options={activeCurrencyOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name} (${item.symbol})` }))}
+                  triggerClassName="h-11 min-h-11"
                   required
-                />
-              </div> : <>
-                <input type="hidden" name="moneda" value={selectedCurrency} />
-                <div className="input flex shrink-0 flex-col justify-center bg-white sm:w-44 dark:bg-carbon-900" aria-label={`Divisa ${selectedCurrency}`}>
-                  <span className="text-sm font-semibold">{selectedCurrency} · {currencySymbol}</span>
-                  <span className="text-[10px] text-ink-mute dark:text-carbon-400">{currencyName}</span>
-                </div>
-              </>}
-              <input id="monto" name="monto" type="number" step="0.01" min="0" value={monto} onChange={(event) => setMonto(event.target.value)} className={`input ${validationClass("monto")}`} placeholder="Ej.: 300000" aria-invalid={fieldValidation.monto?.status === "error"} aria-describedby={fieldValidation.monto ? "montoFeedback" : undefined} required />
-              {fieldFeedback("monto")}
+                /> : <>
+                  <input type="hidden" name="moneda" value={selectedCurrency} />
+                  <div id="moneda" className="input flex h-11 min-w-0 items-center" aria-label={`Divisa ${selectedCurrency}`} title={`${selectedCurrency} · ${currencyName} (${currencySymbol})`}>
+                    <span className="truncate text-sm font-semibold">{selectedCurrency} · {currencySymbol}</span>
+                  </div>
+                </>}
+              </div>
+              <div className="min-w-0">
+                <label className="label truncate whitespace-nowrap" htmlFor="monto" title={templateBased ? amountLabel : "Monto"}>{templateBased ? amountLabel : "Monto"}</label>
+                <ContractAmountInput value={monto} onChange={setMonto}
+                  className={`input h-11 min-w-0 ${validationClass("monto")}`}
+                  invalid={fieldValidation.monto?.status === "error"}
+                  describedBy={fieldValidation.monto ? "montoFeedback" : undefined} />
+                {fieldFeedback("monto")}
+              </div>
             </div>
           <div>
             <label className="label" htmlFor="vigenciaCantidad">Vigencia del contrato</label>
