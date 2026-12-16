@@ -23,12 +23,13 @@ export function OwnerDocumentField({
 }) {
   const [localType, setType] = useState(() => initialOwnerDocumentType(initialType, initialNumber));
   const type = selectedType ?? localType;
-  return <div className="grid min-w-0 grid-cols-[minmax(5.5rem,7rem)_minmax(0,1fr)] gap-3 sm:col-span-2">
+  return <div className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-start gap-2 sm:gap-3 sm:col-span-2">
     <div className="min-w-0">
-      <label className="label" htmlFor={`${id}-type`}>Tipo de documento</label>
+      <label className="label whitespace-nowrap" htmlFor={`${id}-type`} title="Tipo de documento">Tipo</label>
       <CorporateSelect
         id={`${id}-type`}
         name={typeName}
+        ariaLabel="Tipo de documento"
         value={type}
         options={OWNER_DOCUMENT_TYPES.map((item) => ({ value: item, label: item }))}
         onValueChange={(next) => {
@@ -40,7 +41,7 @@ export function OwnerDocumentField({
       />
     </div>
     <div className="min-w-0">
-      <label className="label" htmlFor={id}>Número de documento</label>
+      <label className="label truncate whitespace-nowrap" htmlFor={id} title="Número de documento">Número de documento</label>
       <input
         id={id}
         name={name}
