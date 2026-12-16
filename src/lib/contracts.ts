@@ -1,5 +1,6 @@
 import { getTenantContext, redis } from "./redis";
 import { CONTRACT_TYPES } from "./contract-types";
+import { initialOwnerDocumentType, isOwnerDocumentType, validOwnerDocument, type OwnerDocumentType } from "./owner-documents";
 import type { AdvisorProfile } from "./users";
 import type { ContractEvidence } from "./contract-evidence";
 
@@ -43,6 +44,7 @@ export type Contract = {
 export type AdditionalContractOwner = {
   fullName: string;
   identityNumber: string;
+  documentType?: OwnerDocumentType;
   identityIssuedIn: string;
   address: string;
 };
@@ -211,7 +213,7 @@ export async function updateContract(id: string, input: ContractInput, by: strin
     if (k === "additionalOwners") {
       const before = prev.additionalOwners ?? [];
       const after = input.additionalOwners ?? [];
-      const ownerFields = ["fullName", "identityNumber", "identityIssuedIn", "address"] as const;
+      const ownerFields = ["fullName", "identityNumber", "documentType", "identityIssuedIn", "address"] as const;
       for (let index = 0; index < Math.max(before.length, after.length); index += 1) {
         for (const field of ownerFields) {
           if (before[index]?.[field] !== after[index]?.[field]) changes.push(`additionalOwners.${index}.${field}`);
@@ -354,6 +356,11 @@ export async function changeContractState(id: string, nextState: string, by: str
 export function validateExtras(tipo: string, extras: Record<string, string>) {
   const t = CONTRACT_TYPES.find((x) => x.id === tipo);
   if (!t) return "Tipo de contrato inválido";
+  const firstType = initialOwnerDocumentType(extras.owner1DocumentType);
+  const secondType = initialOwnerDocumentType(extras.owner2DocumentType, extras.owner2IdentityNumber);
+  if (t.extras.some((field) => field.key === "owner1IssuedIn") && firstType === "CI" && !extras.owner1IssuedIn?.trim()) {
+    return "Falta: Lugar de expedición del propietario principal";
+  }
   for (const f of t.extras) if (f.required && !extras[f.key]?.trim()) return `Falta: ${f.label}`;
   for (const field of t.extras) {
     const value = extras[field.key]?.trim() ?? "";
@@ -372,22 +379,24 @@ export function validateExtras(tipo: string, extras: Record<string, string>) {
     if (field.validation === "phone" && !/^\+?[0-9][0-9\s().-]{5,19}$/.test(value)) {
       return `${field.label} debe contener un número de teléfono válido`;
     }
-    if (field.validation === "identity" && !/^[0-9]{4,12}(?:-(?=[A-Za-z0-9]{2,3}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{2,3})?$/.test(value)) {
+    if (field.validation === "identity" && field.key !== "owner2IdentityNumber" && !/^[0-9]{4,12}(?:-(?=[A-Za-z0-9]{2,3}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{2,3})?$/.test(value)) {
       return `${field.label} debe tener de 4 a 12 dígitos y, si incluye complemento, un guion seguido de 2 o 3 caracteres que combinen letras y números (ejemplo: 785462-1D)`;
     }
+  }
+  if (extras.owner2IdentityNumber && !validOwnerDocument(extras.owner2IdentityNumber, secondType)) {
+    return "El documento del segundo propietario no tiene el formato del tipo seleccionado.";
   }
   if (["exclusiva-venta", "exclusiva-alquiler", "exclusiva-anticretico"].includes(tipo) && extras.owner2Name?.trim()) {
     const secondOwnerRequired = [
       ["owner2IdentityNumber", "Cédula del segundo propietario"],
-      ["owner2IssuedIn", "Lugar de expedición del segundo propietario"],
       ["owner2Address", "Domicilio del segundo propietario"],
     ] as const;
+    if (secondType === "CI" && !extras.owner2IssuedIn?.trim()) return "Falta: Lugar de expedición del segundo propietario";
     for (const [key, label] of secondOwnerRequired) if (!extras[key]?.trim()) return `Falta: ${label}`;
   }
   return null;
 }
 
-const additionalOwnerIdentityPattern = /^[0-9]{4,12}(?:-(?=[A-Za-z0-9]{2,3}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{2,3})?$/;
 const additionalOwnerNamePattern = /^[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]*$/u;
 
 export function validateAdditionalOwners(value: unknown): { owners?: AdditionalContractOwner[]; error?: string } {
@@ -399,20 +408,25 @@ export function validateAdditionalOwners(value: unknown): { owners?: AdditionalC
     const position = index + 3;
     if (!candidate || typeof candidate !== "object") return { error: `Revisa los datos del propietario ${position}.` };
     const row = candidate as Record<string, unknown>;
+    if (row.documentType !== undefined && !isOwnerDocumentType(row.documentType)) {
+      return { error: `El tipo de documento del propietario ${position} no es válido.` };
+    }
+    const documentType = initialOwnerDocumentType(row.documentType, typeof row.identityNumber === "string" ? row.identityNumber : "");
     const owner = {
+      documentType,
       fullName: typeof row.fullName === "string" ? row.fullName.trim() : "",
       identityNumber: typeof row.identityNumber === "string" ? row.identityNumber.trim() : "",
-      identityIssuedIn: typeof row.identityIssuedIn === "string" ? row.identityIssuedIn.trim() : "",
+      identityIssuedIn: documentType === "CI" && typeof row.identityIssuedIn === "string" ? row.identityIssuedIn.trim() : "",
       address: typeof row.address === "string" ? row.address.trim() : "",
     };
-    if (!owner.fullName || !owner.identityNumber || !owner.identityIssuedIn || !owner.address) {
+    if (!owner.fullName || !owner.identityNumber || (documentType === "CI" && !owner.identityIssuedIn) || !owner.address) {
       return { error: `Completa nombre, cédula, lugar de expedición y domicilio del propietario ${position}.` };
     }
     if (owner.fullName.length > 160 || !additionalOwnerNamePattern.test(owner.fullName)) {
       return { error: `El nombre del propietario ${position} debe contener solo texto, espacios, apóstrofes, puntos o guiones.` };
     }
-    if (!additionalOwnerIdentityPattern.test(owner.identityNumber)) {
-      return { error: `La cédula del propietario ${position} debe tener de 4 a 12 dígitos y, opcionalmente, un complemento como 785462-1D.` };
+    if (!validOwnerDocument(owner.identityNumber, documentType)) {
+      return { error: `El documento del propietario ${position} no tiene el formato del tipo seleccionado.` };
     }
     if (owner.identityIssuedIn.length > 100 || owner.address.length > 300) {
       return { error: `El lugar de expedición o domicilio del propietario ${position} supera la longitud permitida.` };

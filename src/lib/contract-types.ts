@@ -17,7 +17,7 @@ export type ExtraField = {
 export type ContractType = { id: string; label: string; extras: ExtraField[]; templateBased?: boolean };
 
 const urbanModelFields: ExtraField[] = [
-  { key: "owner1IssuedIn", label: "Lugar de expedición", required: true, section: "Propietario principal" },
+  { key: "owner1IssuedIn", label: "Lugar de expedición", section: "Propietario principal" },
   { key: "owner1Address", label: "Domicilio", required: true, section: "Propietario principal" },
   { key: "owner1Email", label: "Correo de contacto", type: "email", section: "Propietario principal" },
   { key: "owner1Whatsapp", label: "WhatsApp de contacto", type: "tel", validation: "phone", section: "Propietario principal" },
@@ -44,7 +44,7 @@ const urbanModelFields: ExtraField[] = [
 ];
 
 const ruralModelFields: ExtraField[] = [
-  { key: "owner1IssuedIn", label: "Lugar de expedición", required: true, section: "Propietario" },
+  { key: "owner1IssuedIn", label: "Lugar de expedición", section: "Propietario" },
   { key: "owner1Address", label: "Domicilio", required: true, section: "Propietario" },
   { key: "coOwnerName", label: "Nombre del copropietario (si aplica)", validation: "name", section: "Copropietario" },
   { key: "ruralPropertyName", label: "Nombre de la propiedad", required: true, section: "Ubicación y descripción rural" },
