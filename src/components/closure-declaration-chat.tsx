@@ -7,6 +7,7 @@ import flatpickr from "flatpickr";
 import { Spanish } from "flatpickr/dist/l10n/es.js";
 import type { FormState } from "@/app/actions";
 import { lookupC21PropertyAction, submitClosureDeclaration } from "@/app/actions";
+import { ClosureAmountInput } from "@/components/closure-amount-input";
 import { CorporateSelect, type CorporateSelectOption } from "@/components/corporate-select";
 import { closurePropertyPriceValue, formatClosurePropertyPrice } from "@/lib/closure-property-price";
 import { calculateClosureCommission } from "@/lib/closure-commission";
@@ -183,6 +184,10 @@ export function ClosureDeclarationChat({ advisors, currentUsername, commissionSe
     const selectOptions: CorporateSelectOption[] = field.type === "select"
       ? (field.options ?? []).map((option) => ({ value: option, label: option === "si" ? "Sí" : option === "no" ? "No" : option === "BOB" ? "Bolivianos (Bs)" : option === "USD" ? "Dólares estadounidenses (USD)" : option }))
       : field.type === "advisor" ? advisors.map((advisor) => ({ value: advisor.username, label: advisor.name })) : [];
+    if (field.name === "transactionAmount") return <label key={field.name} className="min-w-0">
+      <span className="label">Monto de la transacción ({data.transactionCurrency === "USD" ? "USD" : "Bs"})</span>
+      <ClosureAmountInput value={data.transactionAmount ?? ""} onChange={(value) => setValue("transactionAmount", value)} />
+    </label>;
     if (field.name === "closingDate") return <label key={field.name} className="min-w-0"><span className="label">{field.label}</span><ClosureDatePicker value={data.closingDate ?? ""} onChange={(value) => setValue("closingDate", value)}/></label>;
     const input = field.type === "select" || field.type === "advisor"
       ? <CorporateSelect id={`closure-${field.name}`} options={selectOptions} value={data[field.name] ?? ""} placeholder="Selecciona…" searchable={field.type === "advisor"} searchPlaceholder="Buscar asesor…" onValueChange={(value) => {
