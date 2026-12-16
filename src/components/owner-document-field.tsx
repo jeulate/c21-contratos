@@ -23,8 +23,8 @@ export function OwnerDocumentField({
 }) {
   const [localType, setType] = useState(() => initialOwnerDocumentType(initialType, initialNumber));
   const type = selectedType ?? localType;
-  return <>
-    <div>
+  return <div className="grid min-w-0 grid-cols-[minmax(5.5rem,7rem)_minmax(0,1fr)] gap-3 sm:col-span-2">
+    <div className="min-w-0">
       <label className="label" htmlFor={`${id}-type`}>Tipo de documento</label>
       <CorporateSelect
         id={`${id}-type`}
@@ -39,7 +39,7 @@ export function OwnerDocumentField({
         required
       />
     </div>
-    <div>
+    <div className="min-w-0">
       <label className="label" htmlFor={id}>Número de documento</label>
       <input
         id={id}
@@ -59,5 +59,5 @@ export function OwnerDocumentField({
       <p id={`${id}Help`} className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{ownerDocumentHelp(type)}</p>
       {feedback}
     </div>
-  </>;
+  </div>;
 }

@@ -64,6 +64,9 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
   const [vigenciaUnidad, setVigenciaUnidad] = useState<ContractValidityUnit>(contract?.vigenciaUnidad ?? formOptions?.validityUnits[0] ?? DEFAULT_VALIDITY_UNITS[0]);
   const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
   const [retainedEvidenceIds, setRetainedEvidenceIds] = useState<string[]>(contract?.evidencias?.map((evidence) => evidence.id) ?? []);
+  const [owner1Type, setOwner1Type] = useState(() => initialOwnerDocumentType(contract?.extras.owner1DocumentType, contract?.clienteDoc));
+  const [owner2Type, setOwner2Type] = useState(() => initialOwnerDocumentType(contract?.extras.owner2DocumentType, contract?.extras.owner2IdentityNumber));
+  const [owner2Name, setOwner2Name] = useState(contract?.extras.owner2Name ?? "");
   const [additionalOwners, setAdditionalOwners] = useState<AdditionalContractOwner[]>(() => (contract?.additionalOwners ?? []).map((owner) => ({ ...owner, documentType: initialOwnerDocumentType(owner.documentType, owner.identityNumber) })));
   const [evidenceUploading, setEvidenceUploading] = useState(false);
   const [fieldValidation, setFieldValidation] = useState<Record<string, FieldValidation>>({});
@@ -179,7 +182,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
             {fieldFeedback("cliente")}
           </div>
           <OwnerDocumentField id="clienteDoc" name="clienteDoc" typeName="owner1DocumentType"
-            initialType={contract?.extras.owner1DocumentType} initialNumber={contract?.clienteDoc}
+            initialType={contract?.extras.owner1DocumentType} initialNumber={contract?.clienteDoc} selectedType={owner1Type} onTypeChange={(value) => setOwner1Type(initialOwnerDocumentType(value))}
             className={validationClass("clienteDoc")} invalid={fieldValidation.clienteDoc?.status === "error"}
             feedback={fieldFeedback("clienteDoc")} required={false} />
         </div>
@@ -279,7 +282,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 {fieldFeedback("cliente")}
               </div>
               <OwnerDocumentField id="clienteDoc" name="clienteDoc" typeName="owner1DocumentType"
-                initialType={contract?.extras.owner1DocumentType} initialNumber={contract?.clienteDoc}
+                initialType={contract?.extras.owner1DocumentType} initialNumber={contract?.clienteDoc} selectedType={owner1Type} onTypeChange={(value) => setOwner1Type(initialOwnerDocumentType(value))}
                 className={validationClass("clienteDoc")} invalid={fieldValidation.clienteDoc?.status === "error"}
                 feedback={fieldFeedback("clienteDoc")} />
             </>}
@@ -292,11 +295,14 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
               if (field.key === "owner2IdentityNumber") {
                 return <div key={`${tipo}-${field.key}`} className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
                   <OwnerDocumentField id={fieldId} name={fieldId} typeName="owner2DocumentType"
-                    initialType={contract?.extras.owner2DocumentType} initialNumber={defaultValue}
+                    initialType={contract?.extras.owner2DocumentType} initialNumber={defaultValue} selectedType={owner2Type} onTypeChange={(value) => setOwner2Type(initialOwnerDocumentType(value))}
                     className={validationClass(fieldId)} invalid={fieldValidation[fieldId]?.status === "error"}
                     feedback={fieldFeedback(fieldId)} required={false} />
                 </div>;
               }
+              if ((field.key === "owner1IssuedIn" && owner1Type !== "CI") ||
+                  (field.key === "owner2IssuedIn" && owner2Type !== "CI")) return null;
+              const required = field.key === "owner1IssuedIn" || (field.key === "owner2IssuedIn" && Boolean(owner2Name.trim())) ? true : field.required;
               const inputType = field.type === "number" || field.type === "date" || field.type === "email" || field.type === "tel" ? field.type : "text";
               const validationPattern = field.validation === "name" ? textOnlyPattern : field.validation === "phone" ? phonePattern : field.validation === "identity" ? identityNumberPattern : undefined;
               const configuredOptions = field.key === "propertyType"
@@ -340,12 +346,12 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 defaultValue={defaultValue ?? ""}
                 placeholder={placeholder}
                 options={choices.map((option) => ({ value: option, label: option }))}
-                required={field.required}
+                required={required}
               /> : field.type === "tel" ? <ContractPhoneInput
                 id={fieldId}
                 name={fieldId}
                 defaultValue={defaultValue ?? ""}
-                required={field.required}
+                required={required}
                 placeholder={placeholder}
                 validationClassName={validationClass(fieldId)}
                 countries={countryCallingCodes}
@@ -364,16 +370,16 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 maxLength={field.validation === "identity" ? 16 : undefined}
                 aria-invalid={fieldValidation[fieldId]?.status === "error"}
                 aria-describedby={[field.validation === "identity" ? `${fieldId}Help` : "", fieldValidation[fieldId] ? `${fieldId}Feedback` : ""].filter(Boolean).join(" ") || undefined}
-                value={field.key === "propertyAddress" ? propertyAddress : undefined}
-                defaultValue={field.key === "propertyAddress" ? undefined : defaultValue}
-                onChange={field.key === "propertyAddress" ? (event) => setPropertyAddress(event.currentTarget.value) : undefined}
+                value={field.key === "propertyAddress" ? propertyAddress : field.key === "owner2Name" ? owner2Name : undefined}
+                defaultValue={field.key === "propertyAddress" || field.key === "owner2Name" ? undefined : defaultValue}
+                onChange={field.key === "propertyAddress" ? (event) => setPropertyAddress(event.currentTarget.value) : field.key === "owner2Name" ? (event) => setOwner2Name(event.currentTarget.value) : undefined}
                 className={`input min-w-0 flex-1 ${validationClass(fieldId)}`}
-                required={field.required}
+                required={required}
               />;
               return (
                 <div key={`${tipo}-${field.key}`} className={field.type === "textarea" || field.type === "tel" || isAmountInWords ? "sm:col-span-2" : ""}>
-                  <label className="label" htmlFor={fieldId}>{fieldLabel}{field.required ? "" : " (opcional)"}</label>
-                  {field.type === "textarea" ? <textarea id={fieldId} name={fieldId} rows={3} defaultValue={defaultValue} className={`input ${validationClass(fieldId)}`} placeholder={placeholder} aria-invalid={fieldValidation[fieldId]?.status === "error"} aria-describedby={fieldValidation[fieldId] ? `${fieldId}Feedback` : undefined} required={field.required} /> : isAmountInWords ? <input id={fieldId} name={fieldId} value={amountWords} readOnly className="input bg-stone-50 uppercase dark:bg-carbon-950" placeholder={placeholder} aria-describedby="amountInWordsHelp" required={field.required} /> : unit ? <div className="flex min-w-0 items-stretch">{input}<span aria-hidden="true" className="inline-flex shrink-0 items-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-50 px-3 text-sm font-semibold text-ink-soft dark:border-carbon-700 dark:bg-carbon-950 dark:text-carbon-200">{unit}</span></div> : input}
+                  <label className="label" htmlFor={fieldId}>{fieldLabel}{required ? "" : " (opcional)"}</label>
+                  {field.type === "textarea" ? <textarea id={fieldId} name={fieldId} rows={3} defaultValue={defaultValue} className={`input ${validationClass(fieldId)}`} placeholder={placeholder} aria-invalid={fieldValidation[fieldId]?.status === "error"} aria-describedby={fieldValidation[fieldId] ? `${fieldId}Feedback` : undefined} required={required} /> : isAmountInWords ? <input id={fieldId} name={fieldId} value={amountWords} readOnly className="input bg-stone-50 uppercase dark:bg-carbon-950" placeholder={placeholder} aria-describedby="amountInWordsHelp" required={required} /> : unit ? <div className="flex min-w-0 items-stretch">{input}<span aria-hidden="true" className="inline-flex shrink-0 items-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-50 px-3 text-sm font-semibold text-ink-soft dark:border-carbon-700 dark:bg-carbon-950 dark:text-carbon-200">{unit}</span></div> : input}
                   {(field.type === "email" || field.type === "tel") && fieldFeedback(fieldId, field.type === "email" ? "Correo electrónico válido." : "Número de WhatsApp válido.")}
                   {fieldValidation[fieldId]?.status === "error" && field.type !== "email" && field.type !== "tel" && fieldFeedback(fieldId)}
                   {field.validation === "identity" && <p id={`${fieldId}Help`} className="mt-1 text-xs text-ink-mute dark:text-carbon-400">4–12 dígitos; complemento opcional de 2–3 caracteres con letras y números, separado por guion. Ejemplo: 785462-1D.</p>}
@@ -398,11 +404,12 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                     <OwnerDocumentField id={`additional-owner-${index}-identity`}
                       initialType={owner.documentType} selectedType={initialOwnerDocumentType(owner.documentType, owner.identityNumber)} initialNumber={owner.identityNumber}
                       value={owner.identityNumber} onChange={(value) => updateOwner("identityNumber", value)}
-                      onTypeChange={(value) => updateOwner("documentType", value)}
+                      onTypeChange={(value) => setAdditionalOwners((current) => current.map((item, itemIndex) => itemIndex === index
+                        ? { ...item, documentType: initialOwnerDocumentType(value), identityIssuedIn: value === "CI" ? item.identityIssuedIn : "" } : item))}
                       className={validationClass(`additional-owner-${index}-identity`)}
                       invalid={fieldValidation[`additional-owner-${index}-identity`]?.status === "error"}
                       feedback={fieldFeedback(`additional-owner-${index}-identity`)} />
-                    <div>
+                    {initialOwnerDocumentType(owner.documentType, owner.identityNumber) === "CI" && <div>
                       <label className="label" htmlFor={`additional-owner-${index}-issued-in`}>Lugar de expedición</label>
                       <CorporateSelect
                         id={`additional-owner-${index}-issued-in`}
@@ -412,7 +419,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                         options={[...new Set([...identityCities, ...(owner.identityIssuedIn ? [owner.identityIssuedIn] : [])])].map((city) => ({ value: city, label: city }))}
                         required
                       />
-                    </div>
+                    </div>}
                     <div>
                       <label className="label" htmlFor={`additional-owner-${index}-address`}>Domicilio</label>
                       <input id={`additional-owner-${index}-address`} value={owner.address} onChange={(event) => updateOwner("address", event.target.value)} className={`input ${validationClass(`additional-owner-${index}-address`)}`} placeholder="Ej.: Barrio, calle y número" aria-invalid={fieldValidation[`additional-owner-${index}-address`]?.status === "error"} aria-describedby={fieldValidation[`additional-owner-${index}-address`] ? `additional-owner-${index}-addressFeedback` : undefined} required maxLength={300} />

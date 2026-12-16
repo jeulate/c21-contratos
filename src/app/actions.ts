@@ -157,6 +157,8 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   if ("owner2IdentityNumber" in extras) {
     extras.owner2DocumentType = initialOwnerDocumentType(secondaryType, extras.owner2IdentityNumber);
   }
+  if (owner1DocumentType !== "CI" && "owner1IssuedIn" in extras) extras.owner1IssuedIn = "";
+  if (extras.owner2DocumentType !== "CI" && "owner2IssuedIn" in extras) extras.owner2IssuedIn = "";
   const extrasError = validateExtras(parsed.data.tipo, extras);
   if (extrasError) return { error: extrasError };
 
