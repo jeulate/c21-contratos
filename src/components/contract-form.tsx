@@ -15,7 +15,10 @@ import { DEFAULT_COUNTRY_CALLING_CODES, DEFAULT_IDENTITY_CITIES, DEFAULT_PROPERT
 import { SubmitButton } from "./submit-button";
 import { ContractEvidenceUploader } from "./contract-evidence-uploader";
 import { CorporateSelect } from "./corporate-select";
+import { ContractAmountInput } from "./contract-amount-input";
 import { ContractPhoneInput } from "./contract-phone-input";
+import { initialOwnerDocumentType } from "@/lib/owner-documents";
+import { OwnerDocumentField } from "./owner-document-field";
 
 const textOnlyPattern = String.raw`[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]*`;
 const phonePattern = String.raw`\+?[0-9][0-9\s\x28\x29.\x2d]{5,19}`;
@@ -62,7 +65,10 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
   const [vigenciaUnidad, setVigenciaUnidad] = useState<ContractValidityUnit>(contract?.vigenciaUnidad ?? formOptions?.validityUnits[0] ?? DEFAULT_VALIDITY_UNITS[0]);
   const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
   const [retainedEvidenceIds, setRetainedEvidenceIds] = useState<string[]>(contract?.evidencias?.map((evidence) => evidence.id) ?? []);
-  const [additionalOwners, setAdditionalOwners] = useState<AdditionalContractOwner[]>(contract?.additionalOwners ?? []);
+  const [owner1Type, setOwner1Type] = useState(() => initialOwnerDocumentType(contract?.extras.owner1DocumentType, contract?.clienteDoc));
+  const [owner2Type, setOwner2Type] = useState(() => initialOwnerDocumentType(contract?.extras.owner2DocumentType, contract?.extras.owner2IdentityNumber));
+  const [owner2Name, setOwner2Name] = useState(contract?.extras.owner2Name ?? "");
+  const [additionalOwners, setAdditionalOwners] = useState<AdditionalContractOwner[]>(() => (contract?.additionalOwners ?? []).map((owner) => ({ ...owner, documentType: initialOwnerDocumentType(owner.documentType, owner.identityNumber) })));
   const [evidenceUploading, setEvidenceUploading] = useState(false);
   const [fieldValidation, setFieldValidation] = useState<Record<string, FieldValidation>>({});
   const onEvidenceChange = useCallback((ids: string[], uploading: boolean) => {
@@ -176,12 +182,10 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
             <input id="cliente" name="cliente" defaultValue={contract?.cliente} className={`input ${validationClass("cliente")}`} placeholder="Ej.: María Alejandra Cabrera Ávila" aria-invalid={fieldValidation.cliente?.status === "error"} aria-describedby={fieldValidation.cliente ? "clienteFeedback" : undefined} required pattern={templateBased ? textOnlyPattern : undefined} title={templateBased ? "Ingresa un nombre usando letras, espacios, apóstrofes, puntos o guiones." : undefined} />
             {fieldFeedback("cliente")}
           </div>
-          <div>
-            <label className="label" htmlFor="clienteDoc">{templateBased ? "Cédula de identidad" : "CI / NIT del cliente"}</label>
-            <input id="clienteDoc" name="clienteDoc" defaultValue={contract?.clienteDoc} className={`input ${validationClass("clienteDoc")}`} placeholder="Ej.: 785462-1D" required={templateBased} pattern={templateBased ? identityNumberPattern : undefined} maxLength={16} aria-invalid={fieldValidation.clienteDoc?.status === "error"} aria-describedby={[templateBased ? "clienteDocHelp" : "", fieldValidation.clienteDoc ? "clienteDocFeedback" : ""].filter(Boolean).join(" ") || undefined} title={templateBased ? "Ingresa de 4 a 12 dígitos; el complemento es opcional y lleva guion, 2 o 3 caracteres alfanuméricos con letras y números (ejemplo: 785462-1D)." : undefined} />
-            {fieldFeedback("clienteDoc")}
-            {templateBased && <p id="clienteDocHelp" className="mt-1 text-xs text-ink-mute dark:text-carbon-400">4–12 dígitos; complemento opcional de 2–3 caracteres con letras y números, separado por guion. Ejemplo: 785462-1D.</p>}
-          </div>
+          <OwnerDocumentField id="clienteDoc" name="clienteDoc" typeName="owner1DocumentType"
+            initialType={contract?.extras.owner1DocumentType} initialNumber={contract?.clienteDoc} selectedType={owner1Type} onTypeChange={(value) => setOwner1Type(initialOwnerDocumentType(value))}
+            className={validationClass("clienteDoc")} invalid={fieldValidation.clienteDoc?.status === "error"}
+            feedback={fieldFeedback("clienteDoc")} required={false} />
         </div>
       </section>}
 
@@ -208,27 +212,32 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
         </div></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="label" htmlFor="monto">{templateBased ? amountLabel : "Monto"}</label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {canChangeCurrency && !contract ? <div className="sm:w-56">
-                <label className="label" htmlFor="moneda">Divisa del contrato</label>
-                <CorporateSelect
+            <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-2 sm:gap-3">
+              <div className="min-w-0">
+                <label className="label whitespace-nowrap" htmlFor="moneda">Divisa del contrato</label>
+                {canChangeCurrency && !contract ? <CorporateSelect
                   id="moneda"
                   name="moneda"
                   value={selectedCurrency}
                   onValueChange={setSelectedCurrencyCode}
                   options={activeCurrencyOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name} (${item.symbol})` }))}
+                  triggerClassName="h-11 min-h-11"
                   required
-                />
-              </div> : <>
-                <input type="hidden" name="moneda" value={selectedCurrency} />
-                <div className="input flex shrink-0 flex-col justify-center bg-white sm:w-44 dark:bg-carbon-900" aria-label={`Divisa ${selectedCurrency}`}>
-                  <span className="text-sm font-semibold">{selectedCurrency} · {currencySymbol}</span>
-                  <span className="text-[10px] text-ink-mute dark:text-carbon-400">{currencyName}</span>
-                </div>
-              </>}
-              <input id="monto" name="monto" type="number" step="0.01" min="0" value={monto} onChange={(event) => setMonto(event.target.value)} className={`input ${validationClass("monto")}`} placeholder="Ej.: 300000" aria-invalid={fieldValidation.monto?.status === "error"} aria-describedby={fieldValidation.monto ? "montoFeedback" : undefined} required />
-              {fieldFeedback("monto")}
+                /> : <>
+                  <input type="hidden" name="moneda" value={selectedCurrency} />
+                  <div id="moneda" className="input flex h-11 min-w-0 items-center" aria-label={`Divisa ${selectedCurrency}`} title={`${selectedCurrency} · ${currencyName} (${currencySymbol})`}>
+                    <span className="truncate text-sm font-semibold">{selectedCurrency} · {currencySymbol}</span>
+                  </div>
+                </>}
+              </div>
+              <div className="min-w-0">
+                <label className="label truncate whitespace-nowrap" htmlFor="monto" title={templateBased ? amountLabel : "Monto"}>{templateBased ? amountLabel : "Monto"}</label>
+                <ContractAmountInput value={monto} onChange={setMonto}
+                  className={`input h-11 min-w-0 ${validationClass("monto")}`}
+                  invalid={fieldValidation.monto?.status === "error"}
+                  describedBy={fieldValidation.monto ? "montoFeedback" : undefined} />
+                {fieldFeedback("monto")}
+              </div>
             </div>
           <div>
             <label className="label" htmlFor="vigenciaCantidad">Vigencia del contrato</label>
@@ -278,12 +287,10 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 <input id="cliente" name="cliente" defaultValue={contract?.cliente} className={`input ${validationClass("cliente")}`} placeholder="Ej.: María Alejandra Cabrera Ávila" aria-invalid={fieldValidation.cliente?.status === "error"} aria-describedby={fieldValidation.cliente ? "clienteFeedback" : undefined} required pattern={textOnlyPattern} maxLength={160} title="Ingresa un nombre usando letras, espacios, apóstrofes, puntos o guiones." />
                 {fieldFeedback("cliente")}
               </div>
-              <div>
-                <label className="label" htmlFor="clienteDoc">Cédula de identidad</label>
-                <input id="clienteDoc" name="clienteDoc" defaultValue={contract?.clienteDoc} className={`input ${validationClass("clienteDoc")}`} placeholder="Ej.: 785462-1D" aria-invalid={fieldValidation.clienteDoc?.status === "error"} required pattern={identityNumberPattern} maxLength={16} aria-describedby={["clienteDocHelp", fieldValidation.clienteDoc ? "clienteDocFeedback" : ""].filter(Boolean).join(" ")} title="Ingresa de 4 a 12 dígitos; el complemento es opcional y lleva guion, 2 o 3 caracteres alfanuméricos con letras y números (ejemplo: 785462-1D)." />
-                <p id="clienteDocHelp" className="mt-1 text-xs text-ink-mute dark:text-carbon-400">4–12 dígitos; complemento opcional de 2–3 caracteres con letras y números, separado por guion. Ejemplo: 785462-1D.</p>
-                {fieldFeedback("clienteDoc")}
-              </div>
+              <OwnerDocumentField id="clienteDoc" name="clienteDoc" typeName="owner1DocumentType"
+                initialType={contract?.extras.owner1DocumentType} initialNumber={contract?.clienteDoc} selectedType={owner1Type} onTypeChange={(value) => setOwner1Type(initialOwnerDocumentType(value))}
+                className={validationClass("clienteDoc")} invalid={fieldValidation.clienteDoc?.status === "error"}
+                feedback={fieldFeedback("clienteDoc")} />
             </>}
             {extras.filter((field) => (field.section ?? "Datos adicionales") === section).map((field) => {
               const fieldId = `x_${field.key}`;
@@ -291,6 +298,17 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
               const fieldLabel = field.key === "amountInWords" ? `Monto en palabras (${selectedCurrency})` : unit ? `${field.label} (${unit})` : field.label;
               const isAmountInWords = field.key === "amountInWords";
               const defaultValue = contract?.tipo === tipo ? contract.extras[field.key] : "";
+              if (field.key === "owner2IdentityNumber") {
+                return <div key={`${tipo}-${field.key}`} className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+                  <OwnerDocumentField id={fieldId} name={fieldId} typeName="owner2DocumentType"
+                    initialType={contract?.extras.owner2DocumentType} initialNumber={defaultValue} selectedType={owner2Type} onTypeChange={(value) => setOwner2Type(initialOwnerDocumentType(value))}
+                    className={validationClass(fieldId)} invalid={fieldValidation[fieldId]?.status === "error"}
+                    feedback={fieldFeedback(fieldId)} required={false} />
+                </div>;
+              }
+              if ((field.key === "owner1IssuedIn" && owner1Type !== "CI") ||
+                  (field.key === "owner2IssuedIn" && owner2Type !== "CI")) return null;
+              const required = field.key === "owner1IssuedIn" || (field.key === "owner2IssuedIn" && Boolean(owner2Name.trim())) ? true : field.required;
               const inputType = field.type === "number" || field.type === "date" || field.type === "email" || field.type === "tel" ? field.type : "text";
               const validationPattern = field.validation === "name" ? textOnlyPattern : field.validation === "phone" ? phonePattern : field.validation === "identity" ? identityNumberPattern : undefined;
               const configuredOptions = field.key === "propertyType"
@@ -334,12 +352,12 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 defaultValue={defaultValue ?? ""}
                 placeholder={placeholder}
                 options={choices.map((option) => ({ value: option, label: option }))}
-                required={field.required}
+                required={required}
               /> : field.type === "tel" ? <ContractPhoneInput
                 id={fieldId}
                 name={fieldId}
                 defaultValue={defaultValue ?? ""}
-                required={field.required}
+                required={required}
                 placeholder={placeholder}
                 validationClassName={validationClass(fieldId)}
                 countries={countryCallingCodes}
@@ -358,16 +376,16 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 maxLength={field.validation === "identity" ? 16 : undefined}
                 aria-invalid={fieldValidation[fieldId]?.status === "error"}
                 aria-describedby={[field.validation === "identity" ? `${fieldId}Help` : "", fieldValidation[fieldId] ? `${fieldId}Feedback` : ""].filter(Boolean).join(" ") || undefined}
-                value={field.key === "propertyAddress" ? propertyAddress : undefined}
-                defaultValue={field.key === "propertyAddress" ? undefined : defaultValue}
-                onChange={field.key === "propertyAddress" ? (event) => setPropertyAddress(event.currentTarget.value) : undefined}
+                value={field.key === "propertyAddress" ? propertyAddress : field.key === "owner2Name" ? owner2Name : undefined}
+                defaultValue={field.key === "propertyAddress" || field.key === "owner2Name" ? undefined : defaultValue}
+                onChange={field.key === "propertyAddress" ? (event) => setPropertyAddress(event.currentTarget.value) : field.key === "owner2Name" ? (event) => setOwner2Name(event.currentTarget.value) : undefined}
                 className={`input min-w-0 flex-1 ${validationClass(fieldId)}`}
-                required={field.required}
+                required={required}
               />;
               return (
                 <div key={`${tipo}-${field.key}`} className={field.type === "textarea" || field.type === "tel" || isAmountInWords ? "sm:col-span-2" : ""}>
-                  <label className="label" htmlFor={fieldId}>{fieldLabel}{field.required ? "" : " (opcional)"}</label>
-                  {field.type === "textarea" ? <textarea id={fieldId} name={fieldId} rows={3} defaultValue={defaultValue} className={`input ${validationClass(fieldId)}`} placeholder={placeholder} aria-invalid={fieldValidation[fieldId]?.status === "error"} aria-describedby={fieldValidation[fieldId] ? `${fieldId}Feedback` : undefined} required={field.required} /> : isAmountInWords ? <input id={fieldId} name={fieldId} value={amountWords} readOnly className="input bg-stone-50 uppercase dark:bg-carbon-950" placeholder={placeholder} aria-describedby="amountInWordsHelp" required={field.required} /> : unit ? <div className="flex min-w-0 items-stretch">{input}<span aria-hidden="true" className="inline-flex shrink-0 items-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-50 px-3 text-sm font-semibold text-ink-soft dark:border-carbon-700 dark:bg-carbon-950 dark:text-carbon-200">{unit}</span></div> : input}
+                  <label className="label" htmlFor={fieldId}>{fieldLabel}{required ? "" : " (opcional)"}</label>
+                  {field.type === "textarea" ? <textarea id={fieldId} name={fieldId} rows={3} defaultValue={defaultValue} className={`input ${validationClass(fieldId)}`} placeholder={placeholder} aria-invalid={fieldValidation[fieldId]?.status === "error"} aria-describedby={fieldValidation[fieldId] ? `${fieldId}Feedback` : undefined} required={required} /> : isAmountInWords ? <input id={fieldId} name={fieldId} value={amountWords} readOnly className="input bg-stone-50 uppercase dark:bg-carbon-950" placeholder={placeholder} aria-describedby="amountInWordsHelp" required={required} /> : unit ? <div className="flex min-w-0 items-stretch">{input}<span aria-hidden="true" className="inline-flex shrink-0 items-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-50 px-3 text-sm font-semibold text-ink-soft dark:border-carbon-700 dark:bg-carbon-950 dark:text-carbon-200">{unit}</span></div> : input}
                   {(field.type === "email" || field.type === "tel") && fieldFeedback(fieldId, field.type === "email" ? "Correo electrónico válido." : "Número de WhatsApp válido.")}
                   {fieldValidation[fieldId]?.status === "error" && field.type !== "email" && field.type !== "tel" && fieldFeedback(fieldId)}
                   {field.validation === "identity" && <p id={`${fieldId}Help`} className="mt-1 text-xs text-ink-mute dark:text-carbon-400">4–12 dígitos; complemento opcional de 2–3 caracteres con letras y números, separado por guion. Ejemplo: 785462-1D.</p>}
@@ -389,12 +407,15 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                       <input id={`additional-owner-${index}-name`} value={owner.fullName} onChange={(event) => updateOwner("fullName", event.target.value)} className={`input ${validationClass(`additional-owner-${index}-name`)}`} placeholder="Ej.: Pedro Pérez" aria-invalid={fieldValidation[`additional-owner-${index}-name`]?.status === "error"} aria-describedby={fieldValidation[`additional-owner-${index}-name`] ? `additional-owner-${index}-nameFeedback` : undefined} required pattern={textOnlyPattern} maxLength={160} title="Ingresa un nombre usando letras, espacios, apóstrofes, puntos o guiones." />
                       {fieldFeedback(`additional-owner-${index}-name`)}
                     </div>
-                    <div>
-                      <label className="label" htmlFor={`additional-owner-${index}-identity`}>Cédula de identidad</label>
-                      <input id={`additional-owner-${index}-identity`} value={owner.identityNumber} onChange={(event) => updateOwner("identityNumber", event.target.value)} className={`input ${validationClass(`additional-owner-${index}-identity`)}`} placeholder="Ej.: 785462-1D" aria-invalid={fieldValidation[`additional-owner-${index}-identity`]?.status === "error"} aria-describedby={fieldValidation[`additional-owner-${index}-identity`] ? `additional-owner-${index}-identityFeedback` : undefined} required pattern={identityNumberPattern} maxLength={16} title="Ingresa de 4 a 12 dígitos; el complemento opcional lleva guion y 2 o 3 caracteres con letras y números (ejemplo: 785462-1D)." />
-                      {fieldFeedback(`additional-owner-${index}-identity`)}
-                    </div>
-                    <div>
+                    <OwnerDocumentField id={`additional-owner-${index}-identity`}
+                      initialType={owner.documentType} selectedType={initialOwnerDocumentType(owner.documentType, owner.identityNumber)} initialNumber={owner.identityNumber}
+                      value={owner.identityNumber} onChange={(value) => updateOwner("identityNumber", value)}
+                      onTypeChange={(value) => setAdditionalOwners((current) => current.map((item, itemIndex) => itemIndex === index
+                        ? { ...item, documentType: initialOwnerDocumentType(value), identityIssuedIn: value === "CI" ? item.identityIssuedIn : "" } : item))}
+                      className={validationClass(`additional-owner-${index}-identity`)}
+                      invalid={fieldValidation[`additional-owner-${index}-identity`]?.status === "error"}
+                      feedback={fieldFeedback(`additional-owner-${index}-identity`)} />
+                    {initialOwnerDocumentType(owner.documentType, owner.identityNumber) === "CI" && <div>
                       <label className="label" htmlFor={`additional-owner-${index}-issued-in`}>Lugar de expedición</label>
                       <CorporateSelect
                         id={`additional-owner-${index}-issued-in`}
@@ -404,7 +425,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                         options={[...new Set([...identityCities, ...(owner.identityIssuedIn ? [owner.identityIssuedIn] : [])])].map((city) => ({ value: city, label: city }))}
                         required
                       />
-                    </div>
+                    </div>}
                     <div>
                       <label className="label" htmlFor={`additional-owner-${index}-address`}>Domicilio</label>
                       <input id={`additional-owner-${index}-address`} value={owner.address} onChange={(event) => updateOwner("address", event.target.value)} className={`input ${validationClass(`additional-owner-${index}-address`)}`} placeholder="Ej.: Barrio, calle y número" aria-invalid={fieldValidation[`additional-owner-${index}-address`]?.status === "error"} aria-describedby={fieldValidation[`additional-owner-${index}-address`] ? `additional-owner-${index}-addressFeedback` : undefined} required maxLength={300} />
@@ -418,7 +439,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                 type="button"
                 className="btn-ghost"
                 disabled={additionalOwners.length >= 18}
-                onClick={() => setAdditionalOwners((current) => [...current, { fullName: "", identityNumber: "", identityIssuedIn: "", address: "" }])}
+                onClick={() => setAdditionalOwners((current) => [...current, { fullName: "", identityNumber: "", documentType: "CI", identityIssuedIn: "", address: "" }])}
               >
                 + Agregar otro propietario
               </button>

@@ -7,6 +7,7 @@ import Image from "next/image";
 import { changeOfficeClosureStatus, markClosureReviewNotificationReadAction, submitObservedClosureCorrection, updateClosureContactDetailsAction } from "@/app/actions";
 import type { FormState } from "@/app/actions";
 import type { Closure, ClosureStatus } from "@/lib/closures";
+import { ClosureReviewDialog, type ClosureReviewAction } from "@/components/closure-review-dialog";
 import { closureReferenceCode } from "@/lib/closure-presentation";
 import { compressBrowserImageToWebp } from "@/lib/compress-browser-image";
 
@@ -40,6 +41,8 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
   const [search, setSearch] = useState("");
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
+  const [reviewAction, setReviewAction] = useState<ClosureReviewAction | null>(null);
+  const [reviewError, setReviewError] = useState("");
   const [reason, setReason] = useState("");
   const [receiptReplacementRequired, setReceiptReplacementRequired] = useState(false);
   const [notice, setNotice] = useState<FormState>({});
@@ -75,18 +78,37 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
     if (detailOnly && canCorrect && selectedClosureId && ["observado", "verificado", "rechazado", "anulado"].includes(selectedStatus ?? "")) void markClosureReviewNotificationReadAction(selectedClosureId);
   }, [canCorrect, detailOnly, selectedClosureId, selectedStatus]);
 
-  const update = (status: "observado" | "verificado" | "rechazado" | "anulado") => {
-    if (!selected) return;
-    if (status === "rechazado" && !window.confirm("¿Confirmas rechazar este cierre? El asesor no podrá editarlo.")) return;
-    if (status === "anulado" && !window.confirm("¿Confirmas anular este cierre? El asesor no podrá editarlo ni reenviarlo.")) return;
+  const openReview = (status: ClosureReviewAction) => {
+    setReason("");
+    setReceiptReplacementRequired(false);
+    setReviewError("");
     setNotice({});
+    setReviewAction(status);
+  };
+
+  const closeReview = () => {
+    if (pending) return;
+    setReviewAction(null);
+    setReviewError("");
+  };
+
+  const submitReview = () => {
+    if (!selected || !reviewAction) return;
+    setReviewError("");
     startTransition(async () => {
-      const result = await changeOfficeClosureStatus(selected.id, status, reason, receiptReplacementRequired);
-      setNotice(result);
-      if ("ok" in result && result.ok) {
+      try {
+        const result = await changeOfficeClosureStatus(selected.id, reviewAction, reason, reviewAction === "observado" && receiptReplacementRequired);
+        if (result.error) {
+          setReviewError(result.error);
+          return;
+        }
+        setNotice(result);
+        setReviewAction(null);
         setReason("");
         setReceiptReplacementRequired(false);
         router.refresh();
+      } catch {
+        setReviewError("No se pudo guardar la revisión. Inténtalo nuevamente.");
       }
     });
   };
@@ -191,7 +213,23 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
       {selected.status === "observado" && <div className="mt-5 rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-950 dark:border-orange-500/20 dark:bg-orange-500/10 dark:text-orange-100"><strong>Observación administrativa:</strong><p className="mt-1 whitespace-pre-wrap">{selected.rejectionReason || "Revisa los datos y vuelve a enviar el cierre."}</p></div>}
       {(selected.status === "rechazado" || selected.status === "anulado") && <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-100"><strong>{selected.status === "anulado" ? "Cierre anulado:" : "Cierre rechazado:"}</strong><p className="mt-1 whitespace-pre-wrap">{selected.rejectionReason || "Sin detalle."}</p><p className="mt-2 text-xs">Este estado es definitivo y no permite editar ni reenviar el cierre.</p></div>}
 
-      {canManage && ["pendiente_revision", "observado"].includes(selected.status) && <div className="mt-6 rounded-xl border border-stone-200 p-4 dark:border-carbon-700"><h3 className="font-semibold">Revisión administrativa</h3><label htmlFor="closure-observation" className="label mt-3">Observación o motivo para el asesor</label><textarea id="closure-observation" maxLength={500} className="input min-h-24" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Describe las correcciones necesarias o el motivo del rechazo/anulación."/><label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm dark:border-carbon-700 dark:bg-carbon-800"><input type="checkbox" checked={receiptReplacementRequired} onChange={(event) => setReceiptReplacementRequired(event.target.checked)} className="mt-0.5 h-4 w-4 accent-gold-600"/><span><span className="block font-semibold">Solicitar una nueva foto del comprobante</span><span className="mt-0.5 block text-xs text-ink-mute dark:text-carbon-400">Si no la marcas, el asesor podrá corregir y reenviar sin volver a adjuntar los comprobantes existentes.</span></span></label><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={pending || !reason.trim()} onClick={() => update("observado")} className="inline-flex items-center gap-2 rounded-lg border border-amber-700 bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-amber-400 dark:bg-amber-400 dark:text-carbon-950 dark:hover:bg-amber-300 dark:focus-visible:ring-offset-carbon-900">{pending ? "Guardando…" : "Observar y devolver"}</button><button type="button" disabled={pending || !selectedReceiptsComplete} title={selectedReceiptsComplete ? "Verificar cierre" : "Faltan comprobantes requeridos"} onClick={() => update("verificado")} className="inline-flex items-center gap-2 rounded-lg border border-emerald-700 bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-400 dark:bg-emerald-400 dark:text-carbon-950 dark:hover:bg-emerald-300 dark:focus-visible:ring-offset-carbon-900">{pending ? "Guardando…" : "Verificar y aprobar"}</button><button type="button" disabled={pending || !reason.trim()} onClick={() => update("rechazado")} className="inline-flex items-center gap-2 rounded-lg border border-rose-700 bg-rose-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-400 dark:bg-rose-400 dark:text-carbon-950 dark:hover:bg-rose-300 dark:focus-visible:ring-offset-carbon-900">Rechazar</button><button type="button" disabled={pending || !reason.trim()} onClick={() => update("anulado")} className="inline-flex items-center gap-2 rounded-lg border border-red-700 bg-red-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-400 dark:bg-red-400 dark:text-carbon-950 dark:hover:bg-red-300 dark:focus-visible:ring-offset-carbon-900">Anular cierre</button></div>{!selectedReceiptsComplete && <p className="mt-2 text-xs text-ink-mute dark:text-carbon-400">Para verificar, debe estar cargado cada comprobante requerido.</p>}{notice.error && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{notice.error}</p>}{notice.ok && <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{notice.ok}</p>}</div>}
+      {canManage && ["pendiente_revision", "observado"].includes(selected.status) && <div className="mt-6 rounded-xl border border-stone-200 p-4 dark:border-carbon-700">
+        <h3 className="font-semibold">Revisión administrativa</h3>
+        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Selecciona una acción para revisar y confirmar el cambio.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" disabled={pending} onClick={() => openReview("observado")} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">Observar y devolver</button>
+          <button type="button" disabled={pending || !selectedReceiptsComplete} onClick={() => openReview("verificado")} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">Verificar y aprobar</button>
+          <button type="button" disabled={pending} onClick={() => openReview("rechazado")} className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50">Rechazar</button>
+          <button type="button" disabled={pending} onClick={() => openReview("anulado")} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">Anular cierre</button>
+        </div>
+        {!selectedReceiptsComplete && <p className="mt-2 text-xs text-ink-mute dark:text-carbon-400">Para verificar, debe estar cargado cada comprobante requerido.</p>}
+        {notice.error && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{notice.error}</p>}
+        {notice.ok && <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{notice.ok}</p>}
+      </div>}
+      {canManage && reviewAction && <ClosureReviewDialog action={reviewAction} reference={closureReferenceCode(selected.id)}
+        reason={reason} onReasonChange={setReason} replacement={receiptReplacementRequired}
+        onReplacementChange={setReceiptReplacementRequired} pending={pending} error={reviewError}
+        onClose={closeReview} onConfirm={submitReview}/>}
       {!canManage && !canCorrect && <p className="mt-6 rounded-xl bg-stone-50 p-4 text-sm text-ink-mute dark:bg-carbon-800 dark:text-carbon-300">Vista de consulta. El personal autorizado de la oficina gestiona la revisión.</p>}
 
       {advisorCanCorrect && <form onSubmit={submitCorrection} className="mt-6 rounded-xl border border-orange-200 bg-orange-50/50 p-4 dark:border-orange-500/20 dark:bg-orange-500/5">

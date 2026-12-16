@@ -1,5 +1,7 @@
 "use server";
 
+import { initialOwnerDocumentType, isOwnerDocumentType, validOwnerDocument } from "@/lib/owner-documents";
+
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -137,14 +139,26 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   if (isTemplateBasedContract(parsed.data.tipo) && !/^[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]*$/u.test(parsed.data.cliente)) {
     return { error: "El nombre del propietario solo debe contener texto, espacios, apóstrofes, puntos o guiones." };
   }
-  if (isTemplateBasedContract(parsed.data.tipo) && !/^[0-9]{4,12}(?:-(?=[A-Za-z0-9]{2,3}$)(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{2,3})?$/.test(parsed.data.clienteDoc)) {
-    return { error: "La cédula debe tener de 4 a 12 dígitos y, si incluye complemento, un guion seguido de 2 o 3 caracteres que combinen letras y números (ejemplo: 785462-1D)." };
+  const primaryType = fd.get("owner1DocumentType");
+  const secondaryType = fd.get("owner2DocumentType");
+  if ((primaryType !== null && !isOwnerDocumentType(primaryType)) || (secondaryType !== null && !isOwnerDocumentType(secondaryType))) {
+    return { error: "Selecciona un tipo de documento válido." };
+  }
+  const owner1DocumentType = initialOwnerDocumentType(primaryType, parsed.data.clienteDoc);
+  if (isTemplateBasedContract(parsed.data.tipo) && !validOwnerDocument(parsed.data.clienteDoc, owner1DocumentType)) {
+    return { error: "El documento del propietario principal no tiene el formato del tipo seleccionado." };
   }
 
   const extras: Record<string, string> = {};
   CONTRACT_TYPES.find((t) => t.id === parsed.data.tipo)?.extras.forEach((f) => {
     extras[f.key] = String(fd.get(`x_${f.key}`) ?? "").trim();
   });
+  extras.owner1DocumentType = owner1DocumentType;
+  if ("owner2IdentityNumber" in extras) {
+    extras.owner2DocumentType = initialOwnerDocumentType(secondaryType, extras.owner2IdentityNumber);
+  }
+  if (owner1DocumentType !== "CI" && "owner1IssuedIn" in extras) extras.owner1IssuedIn = "";
+  if (extras.owner2DocumentType !== "CI" && "owner2IssuedIn" in extras) extras.owner2IssuedIn = "";
   const extrasError = validateExtras(parsed.data.tipo, extras);
   if (extrasError) return { error: extrasError };
 
