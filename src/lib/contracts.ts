@@ -1,6 +1,6 @@
 import { getTenantContext, redis } from "./redis";
 import { CONTRACT_TYPES } from "./contract-types";
-import { initialOwnerDocumentType, isOwnerDocumentType, validOwnerDocument, type OwnerDocumentType } from "./owner-documents";
+import { initialOwnerDocumentType, isOwnerDocumentType, validOwnerDocument, needsOwnerOrigin, type OwnerDocumentType } from "./owner-documents";
 import type { AdvisorProfile } from "./users";
 import type { ContractEvidence } from "./contract-evidence";
 
@@ -358,8 +358,11 @@ export function validateExtras(tipo: string, extras: Record<string, string>) {
   if (!t) return "Tipo de contrato inválido";
   const firstType = initialOwnerDocumentType(extras.owner1DocumentType);
   const secondType = initialOwnerDocumentType(extras.owner2DocumentType, extras.owner2IdentityNumber);
-  if (t.extras.some((field) => field.key === "owner1IssuedIn") && firstType === "CI" && !extras.owner1IssuedIn?.trim()) {
-    return "Falta: Lugar de expedición del propietario principal";
+  if (t.extras.some((field) => field.key === "owner1IssuedIn") && needsOwnerOrigin(firstType) && !extras.owner1IssuedIn?.trim()) {
+    return "Falta: Lugar de origen del pasaporte del propietario principal";
+  }
+  if ((extras.owner1IssuedIn?.length ?? 0) > 100 || (extras.owner2IssuedIn?.length ?? 0) > 100) {
+    return "El lugar de origen del pasaporte no puede superar 100 caracteres.";
   }
   for (const f of t.extras) if (f.required && !extras[f.key]?.trim()) return `Falta: ${f.label}`;
   for (const field of t.extras) {
@@ -391,7 +394,7 @@ export function validateExtras(tipo: string, extras: Record<string, string>) {
       ["owner2IdentityNumber", "Cédula del segundo propietario"],
       ["owner2Address", "Domicilio del segundo propietario"],
     ] as const;
-    if (secondType === "CI" && !extras.owner2IssuedIn?.trim()) return "Falta: Lugar de expedición del segundo propietario";
+    if (needsOwnerOrigin(secondType) && !extras.owner2IssuedIn?.trim()) return "Falta: Lugar de origen del pasaporte del segundo propietario";
     for (const [key, label] of secondOwnerRequired) if (!extras[key]?.trim()) return `Falta: ${label}`;
   }
   return null;
@@ -416,11 +419,11 @@ export function validateAdditionalOwners(value: unknown): { owners?: AdditionalC
       documentType,
       fullName: typeof row.fullName === "string" ? row.fullName.trim() : "",
       identityNumber: typeof row.identityNumber === "string" ? row.identityNumber.trim() : "",
-      identityIssuedIn: documentType === "CI" && typeof row.identityIssuedIn === "string" ? row.identityIssuedIn.trim() : "",
+      identityIssuedIn: needsOwnerOrigin(documentType) && typeof row.identityIssuedIn === "string" ? row.identityIssuedIn.trim() : "",
       address: typeof row.address === "string" ? row.address.trim() : "",
     };
-    if (!owner.fullName || !owner.identityNumber || (documentType === "CI" && !owner.identityIssuedIn) || !owner.address) {
-      return { error: `Completa nombre, cédula, lugar de expedición y domicilio del propietario ${position}.` };
+    if (!owner.fullName || !owner.identityNumber || (needsOwnerOrigin(documentType) && !owner.identityIssuedIn) || !owner.address) {
+      return { error: `Completa nombre, documento, origen si es pasaporte y domicilio del propietario ${position}.` };
     }
     if (owner.fullName.length > 160 || !additionalOwnerNamePattern.test(owner.fullName)) {
       return { error: `El nombre del propietario ${position} debe contener solo texto, espacios, apóstrofes, puntos o guiones.` };
@@ -429,7 +432,7 @@ export function validateAdditionalOwners(value: unknown): { owners?: AdditionalC
       return { error: `El documento del propietario ${position} no tiene el formato del tipo seleccionado.` };
     }
     if (owner.identityIssuedIn.length > 100 || owner.address.length > 300) {
-      return { error: `El lugar de expedición o domicilio del propietario ${position} supera la longitud permitida.` };
+      return { error: `El lugar de origen o domicilio del propietario ${position} supera la longitud permitida.` };
     }
     owners.push(owner);
   }

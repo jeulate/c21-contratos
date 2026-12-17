@@ -17,12 +17,12 @@ export type ExtraField = {
 export type ContractType = { id: string; label: string; extras: ExtraField[]; templateBased?: boolean };
 
 const urbanModelFields: ExtraField[] = [
-  { key: "owner1IssuedIn", label: "Lugar de expedición", section: "Propietario principal" },
+  { key: "owner1IssuedIn", label: "Lugar de origen del pasaporte", section: "Propietario principal" },
   { key: "owner1Address", label: "Domicilio", required: true, section: "Propietario principal" },
   { key: "owner1Email", label: "Correo de contacto", type: "email", section: "Propietario principal" },
   { key: "owner1Whatsapp", label: "WhatsApp de contacto", type: "tel", validation: "phone", section: "Propietario principal" },
   { key: "owner2Name", label: "Nombre completo", validation: "name", section: "Segundo propietario (opcional)" },
-  { key: "owner2IdentityNumber", label: "Cédula de identidad", validation: "identity", section: "Segundo propietario (opcional)" },
+  { key: "owner2IdentityNumber", label: "Número de documento", validation: "identity", section: "Segundo propietario (opcional)" },
   { key: "owner2IssuedIn", label: "Lugar de expedición", section: "Segundo propietario (opcional)" },
   { key: "owner2Address", label: "Domicilio", section: "Segundo propietario (opcional)" },
   { key: "owner2Email", label: "Correo de contacto", type: "email", section: "Segundo propietario (opcional)" },
@@ -44,7 +44,7 @@ const urbanModelFields: ExtraField[] = [
 ];
 
 const ruralModelFields: ExtraField[] = [
-  { key: "owner1IssuedIn", label: "Lugar de expedición", section: "Propietario" },
+  { key: "owner1IssuedIn", label: "Lugar de origen del pasaporte", section: "Propietario" },
   { key: "owner1Address", label: "Domicilio", required: true, section: "Propietario" },
   { key: "coOwnerName", label: "Nombre del copropietario (si aplica)", validation: "name", section: "Copropietario" },
   { key: "ruralPropertyName", label: "Nombre de la propiedad", required: true, section: "Ubicación y descripción rural" },

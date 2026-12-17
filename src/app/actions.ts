@@ -157,8 +157,8 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
   if ("owner2IdentityNumber" in extras) {
     extras.owner2DocumentType = initialOwnerDocumentType(secondaryType, extras.owner2IdentityNumber);
   }
-  if (owner1DocumentType !== "CI" && "owner1IssuedIn" in extras) extras.owner1IssuedIn = "";
-  if (extras.owner2DocumentType !== "CI" && "owner2IssuedIn" in extras) extras.owner2IssuedIn = "";
+  if (owner1DocumentType !== "Pasaporte" && "owner1IssuedIn" in extras) extras.owner1IssuedIn = "";
+  if (extras.owner2DocumentType !== "Pasaporte" && "owner2IssuedIn" in extras) extras.owner2IssuedIn = "";
   const extrasError = validateExtras(parsed.data.tipo, extras);
   if (extrasError) return { error: extrasError };
 
@@ -1277,8 +1277,8 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
     const typeDefinition = CONTRACT_TYPES.find((item) => item.id === type && item.templateBased);
     if (!typeDefinition) return { error: "Selecciona uno de los cuatro modelos de exclusividad." };
     const supported = new Set([
-      "owner1.fullName", "owner1.identityNumber", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
-      "owner2.fullName", "owner2.identityNumber", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
+      "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityLabel", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
+      "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityLabel", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
       "owners",
       "property.reference", "property.name", "property.class", "property.activity", "property.department", "property.province",
       "property.municipality", "property.hectares", "property.executorialTitle", "property.cadastralPlan", "property.registry",
@@ -1294,11 +1294,15 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
     if (unsupported.length) return { error: `Marcadores sin correspondencia para este modelo: ${unsupported.map((tag) => `{{${tag}}}`).join(", ")}` };
     if (sourceVersion) {
       const ownerTags = new Set([
-        "owner1.fullName", "owner1.identityNumber", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
-        "owner2.fullName", "owner2.identityNumber", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
+        "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityLabel", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
+        "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityLabel", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
       ]);
       const replacedByOwnersList = tags.includes("owners");
-      const removed = sourceVersion.tags.filter((tag) => !tags.includes(tag) && !(replacedByOwnersList && ownerTags.has(tag)));
+      const removed = sourceVersion.tags.filter((tag) => {
+        if (tags.includes(tag) || (replacedByOwnersList && ownerTags.has(tag))) return false;
+        const clause = /^(owner[12])\.(?:identityNumber|identityIssuedIn)$/.exec(tag);
+        return !(clause && tags.includes(`${clause[1]}.identityClause`));
+      });
       if (removed.length) return { error: `La revisión debe conservar los marcadores de la versión base: ${removed.map((tag) => `{{${tag}}}`).join(", ")}` };
     }
     await createTemplateVersion({ tipo: type, fileName: file.name, contentBase64: buffer.toString("base64"), tags, uploadedBy: session.username });
@@ -1340,9 +1344,9 @@ export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData)
   const typeDefinition = CONTRACT_TYPES.find((item) => item.id === tipo && item.templateBased);
   if (!typeDefinition) return { error: "Selecciona uno de los cuatro modelos de exclusividad." };
   const supported = new Set([
-    "owner1.fullName", "owner1.identityNumber", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
-    "owner2.fullName", "owner2.identityNumber", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
-    "owners", "number", "fullName", "identityNumber", "identityIssuedIn", "address", "email", "whatsapp", "separator",
+    "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityLabel", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
+    "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityLabel", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
+    "owners", "number", "fullName", "identityNumber", "identityClause", "identityLabel", "ownerDesignation", "identityIssuedIn", "address", "email", "whatsapp", "separator",
     "property.reference", "property.name", "property.class", "property.activity", "property.department", "property.province",
     "property.municipality", "property.hectares", "property.executorialTitle", "property.cadastralPlan", "property.registry",
     "property.cadastralCertificate", "property.zone", "property.uv", "property.block", "property.lot", "property.type", "property.address",

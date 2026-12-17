@@ -306,8 +306,16 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                     feedback={fieldFeedback(fieldId)} required={false} />
                 </div>;
               }
-              if ((field.key === "owner1IssuedIn" && owner1Type !== "CI") ||
-                  (field.key === "owner2IssuedIn" && owner2Type !== "CI")) return null;
+              if (field.key === "owner1IssuedIn" || field.key === "owner2IssuedIn") {
+                const documentType = field.key === "owner1IssuedIn" ? owner1Type : owner2Type;
+                if (documentType !== "Pasaporte") return null;
+                const required = field.key === "owner1IssuedIn" || Boolean(owner2Name.trim());
+                return <div key={field.key}>
+                  <label className="label" htmlFor={fieldId}>Lugar de origen del pasaporte</label>
+                  <input id={fieldId} name={fieldId} className="input" defaultValue={defaultValue}
+                    placeholder="Ej.: Argentina" maxLength={100} required={required}/>
+                </div>;
+              }
               const required = field.key === "owner1IssuedIn" || (field.key === "owner2IssuedIn" && Boolean(owner2Name.trim())) ? true : field.required;
               const inputType = field.type === "number" || field.type === "date" || field.type === "email" || field.type === "tel" ? field.type : "text";
               const validationPattern = field.validation === "name" ? textOnlyPattern : field.validation === "phone" ? phonePattern : field.validation === "identity" ? identityNumberPattern : undefined;
@@ -411,20 +419,15 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
                       initialType={owner.documentType} selectedType={initialOwnerDocumentType(owner.documentType, owner.identityNumber)} initialNumber={owner.identityNumber}
                       value={owner.identityNumber} onChange={(value) => updateOwner("identityNumber", value)}
                       onTypeChange={(value) => setAdditionalOwners((current) => current.map((item, itemIndex) => itemIndex === index
-                        ? { ...item, documentType: initialOwnerDocumentType(value), identityIssuedIn: value === "CI" ? item.identityIssuedIn : "" } : item))}
+                        ? { ...item, documentType: initialOwnerDocumentType(value), identityIssuedIn: value === "Pasaporte" ? item.identityIssuedIn : "" } : item))}
                       className={validationClass(`additional-owner-${index}-identity`)}
                       invalid={fieldValidation[`additional-owner-${index}-identity`]?.status === "error"}
                       feedback={fieldFeedback(`additional-owner-${index}-identity`)} />
-                    {initialOwnerDocumentType(owner.documentType, owner.identityNumber) === "CI" && <div>
-                      <label className="label" htmlFor={`additional-owner-${index}-issued-in`}>Lugar de expedición</label>
-                      <CorporateSelect
-                        id={`additional-owner-${index}-issued-in`}
-                        value={owner.identityIssuedIn}
-                        onValueChange={(city) => updateOwner("identityIssuedIn", city)}
-                        placeholder="Selecciona una ciudad"
-                        options={[...new Set([...identityCities, ...(owner.identityIssuedIn ? [owner.identityIssuedIn] : [])])].map((city) => ({ value: city, label: city }))}
-                        required
-                      />
+                    {initialOwnerDocumentType(owner.documentType, owner.identityNumber) === "Pasaporte" && <div>
+                      <label className="label" htmlFor={`additional-owner-${index}-issued-in`}>Lugar de origen del pasaporte</label>
+                      <input id={`additional-owner-${index}-issued-in`} className="input" value={owner.identityIssuedIn}
+                        onChange={(event) => updateOwner("identityIssuedIn", event.target.value)}
+                        placeholder="Ej.: Argentina" maxLength={100} required/>
                     </div>}
                     <div>
                       <label className="label" htmlFor={`additional-owner-${index}-address`}>Domicilio</label>

@@ -1,3 +1,4 @@
+import { replaceLegacyOwnerWording } from "./owner-template-wording";
 import type { Contract } from "./contracts";
 import type { ContractTemplateVersion } from "./contract-templates";
 import type { ContractPrintSettings } from "./contract-print-settings";
@@ -50,7 +51,7 @@ export function renderContractHtml(contract: Contract, template: ContractTemplat
     embeddedStyles.push(css);
     return "";
   });
-  const content = renderFragment(source, data, data);
+  const content = renderFragment(replaceLegacyOwnerWording(source), data, data);
   const styles = [template.htmlStyles ?? "", ...embeddedStyles]
     .join("\n")
     .replace(/@import\s+[^;]+;?/gi, "")
