@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
 import { typeLabel } from "@/lib/contract-types";
@@ -6,6 +7,7 @@ import { formatBoliviaDateTime } from "@/lib/format-date-time";
 import { AdvisorReviewNotifications } from "@/components/advisor-review-notifications";
 import { AdvisorClosureReviewNotifications } from "@/components/advisor-closure-review-notifications";
 import { ContractStatusChart } from "@/components/contract-status-chart";
+import { totalApprovedAdvisorCommissions } from "@/lib/closure-commission";
 import type { Closure } from "@/lib/closures";
 
 const timeZone = "America/La_Paz";
@@ -40,12 +42,15 @@ function getApprovedAt(contract: Contract) {
   return contract.history.findLast((entry) => entry.changes.includes("Cambió estado de revision a firmado"))?.at ?? contract.updatedAt;
 }
 
-function SummaryCard({ title, value, hint, icon }: { title: string; value: number; hint: string; icon: "contracts" | "review" | "calendar" }) {
-  const iconPaths = {
+const iconPaths = {
     contracts: <><path d="M7 3.75h7l4 4v12.5A1.75 1.75 0 0 1 16.25 22h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
     review: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    wallet: <><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M3 8V6a2 2 0 0 1 2-2h12m4 8h-5a2 2 0 0 0 0 4h5" /></>,
+    chart: <><path d="M11 3a9 9 0 1 0 10 10H11Z" /><path d="M15 3.5a8 8 0 0 1 5.5 5.5H15Z" /></>,
     calendar: <><rect x="3.5" y="5" width="17" height="16" rx="2" /><path d="M7.5 3v4M16.5 3v4M4 9.5h16" /></>,
   };
+
+function SummaryCard({ title, value, hint, icon }: { title: string; value: number; hint: string; icon: "contracts" | "review" | "calendar" }) {
   return (
     <section className="panel relative min-w-0 overflow-hidden p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -61,8 +66,113 @@ function SummaryCard({ title, value, hint, icon }: { title: string; value: numbe
   );
 }
 
-export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, approvedClosureCommissions }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; approvedClosureCommissions: { BOB: number; USD: number } | null }) {
-  const showClosureReviews = approvedClosureCommissions !== null;
+const amountFormatter = new Intl.NumberFormat("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const indicatorCard = "min-w-0 rounded-xl bg-white p-4 dark:bg-carbon-900 sm:p-5";
+
+function IndicatorIcon({ name }: { name: keyof typeof iconPaths }) {
+  return (
+    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5">{iconPaths[name]}</svg>
+    </span>
+  );
+}
+
+function IndicatorCard({ title, icon, children }: { title: string; icon: keyof typeof iconPaths; children: ReactNode }) {
+  return (
+    <section className={indicatorCard}>
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <h2 className="text-sm font-semibold text-ink dark:text-white">{title}</h2>
+        <IndicatorIcon name={icon} />
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function MonthComparison({ current, previous, format = String }: { current: number; previous: number; format?: (value: number) => string }) {
+  const scale = Math.max(Math.abs(current), Math.abs(previous), 1);
+  return (
+    <dl className="space-y-1.5 text-xs text-ink-mute dark:text-carbon-300">
+      {[{ label: "Mes actual", value: current, color: "bg-gold-600 dark:bg-gold-300" }, { label: "Mes anterior", value: previous, color: "bg-stone-400 dark:bg-carbon-400" }].map(({ label, value, color }) => (
+        <div key={label}>
+          <div className="flex flex-wrap justify-between gap-x-2">
+            <dt>{label}</dt>
+            <dd className="font-medium tabular-nums text-ink dark:text-white">{format(value)}</dd>
+          </div>
+          <div aria-hidden="true" className="mt-1 h-1.5 overflow-hidden rounded-full bg-stone-100 dark:bg-carbon-800">
+            <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.abs(value) / scale * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract[]; closures: Closure[]; today: string }) {
+  const currentMonth = today.slice(0, 7);
+  const previousMonth = shiftDate(`${currentMonth}-01`, -1).slice(0, 7);
+  const monthOf = (timestamp: string) => boliviaDate(new Date(timestamp)).slice(0, 7);
+  const commissionTotals = totalApprovedAdvisorCommissions(closures);
+  const closureApprovals = closures.flatMap((closure) => {
+    const approval = closure.history.findLast((entry) => entry.status === "verificado");
+    return approval ? [{ closure, month: monthOf(approval.changedAt) }] : [];
+  });
+  const commissionsFor = (month: string) => totalApprovedAdvisorCommissions(closureApprovals.filter((item) => item.month === month).map((item) => item.closure));
+  const currentCommissions = commissionsFor(currentMonth);
+  const previousCommissions = commissionsFor(previousMonth);
+
+  const createdMonths = contracts.map((contract) => monthOf(contract.createdAt));
+  const pending = contracts.filter((contract) => contract.estado === "revision");
+  const pendingMonths = pending.flatMap((contract) => {
+    const submitted = contract.history.findLast((entry) => entry.changes.some((change) => /^Cambió estado de \S+ a revision$/.test(change) || change === "Contrato creado y enviado a revisión legal"));
+    return submitted ? [monthOf(submitted.at)] : [];
+  });
+  const countMonth = (months: string[], month: string) => months.filter((value) => value === month).length;
+
+  return (
+    <section aria-label="Indicadores del asesor" className="grid min-w-0 gap-2 rounded-2xl border border-stone-200 bg-stone-100 p-2 dark:border-carbon-800 dark:bg-carbon-800/60 sm:grid-cols-2">
+      <IndicatorCard title="Monto total de cierres aprobados" icon="wallet">
+        <p className="mb-3 text-xs text-ink-mute dark:text-carbon-400">Tu comisión acumulada por moneda</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          {(["BOB", "USD"] as const).map((currency) => {
+            const prefix = currency === "BOB" ? "Bs" : "USD";
+            const format = (amount: number) => `${prefix} ${amountFormatter.format(amount)}`;
+            return (
+              <div key={currency} className="min-w-0">
+                <p className="mb-2 break-words text-lg font-semibold tabular-nums text-ink dark:text-white">{format(commissionTotals[currency])}</p>
+                <MonthComparison current={currentCommissions[currency]} previous={previousCommissions[currency]} format={format} />
+              </div>
+            );
+          })}
+        </div>
+      </IndicatorCard>
+      <IndicatorCard title="Contratos creados" icon="contracts">
+        <p className="mb-2 text-3xl font-semibold tabular-nums text-ink dark:text-white">{contracts.length}</p>
+        <MonthComparison current={countMonth(createdMonths, currentMonth)} previous={countMonth(createdMonths, previousMonth)} />
+      </IndicatorCard>
+      <IndicatorCard title="Pendientes de revisión" icon="review">
+        <p className="mb-1 text-3xl font-semibold tabular-nums text-ink dark:text-white">{pending.length}</p>
+        <p className="mb-2 text-xs text-ink-mute dark:text-carbon-400">Según el mes del último envío a revisión</p>
+        <MonthComparison current={countMonth(pendingMonths, currentMonth)} previous={countMonth(pendingMonths, previousMonth)} />
+      </IndicatorCard>
+      <ContractStatusChart
+        data={[
+          ["firmado", contracts.filter((contract) => contract.estado === "firmado").length],
+          ["revision", pending.length],
+          ["anulado", contracts.filter((contract) => contract.estado === "anulado").length],
+          ["observado", contracts.filter((contract) => contract.estado === "observado").length],
+        ]}
+        description="Estado actual de tus contratos en esta oficina"
+        labels={{ firmado: "Aprobados", anulado: "Anulados", observado: "Observados" }}
+        className={indicatorCard}
+        icon={<IndicatorIcon name="chart" />}
+      />
+    </section>
+  );
+}
+
+export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, advisorClosures }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; advisorClosures: Closure[] | null }) {
+  const showClosureReviews = advisorClosures !== null;
   const today = boliviaDate(new Date());
   const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
   const upcoming = contracts
@@ -110,37 +220,7 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
         {showClosureReviews && <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />}
       </div>
 
-      {approvedClosureCommissions && (
-        <>
-          {summaryCards}
-          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-            <section className="panel min-w-0 p-5 sm:p-6">
-              <h2 className="text-sm font-semibold text-ink dark:text-white">Monto total de cierres aprobados</h2>
-              <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Tu comisión en cierres aprobados por Administración</p>
-              <dl className="mt-6 grid gap-3 sm:grid-cols-2">
-                {(["BOB", "USD"] as const).map((currency) => (
-                  <div key={currency} className="min-w-0 rounded-xl bg-gold-50 p-4 dark:bg-gold-500/10">
-                    <dt className="text-xs text-ink-mute dark:text-carbon-300">{currency === "BOB" ? "Bolivianos" : "Dólares estadounidenses"}</dt>
-                    <dd className="mt-1 break-words text-xl font-semibold tabular-nums text-ink dark:text-white">
-                      {currency === "BOB" ? "Bs" : "USD"} {approvedClosureCommissions[currency].toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-            <ContractStatusChart
-              data={[
-                ["firmado", approved.length],
-                ["revision", pendingReview],
-                ["anulado", contracts.filter((contract) => contract.estado === "anulado").length],
-                ["observado", contracts.filter((contract) => contract.estado === "observado").length],
-              ]}
-              description="Estado actual de tus contratos en esta oficina"
-              labels={{ firmado: "Aprobados", anulado: "Anulados", observado: "Observados" }}
-            />
-          </div>
-        </>
-      )}
+      {advisorClosures && <AdvisorIndicators contracts={contracts} closures={advisorClosures} today={today} />}
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
         <section className="panel min-w-0 overflow-hidden">

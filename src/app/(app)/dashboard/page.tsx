@@ -6,7 +6,6 @@ import { typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
 import { ContractStatusChart } from "@/components/contract-status-chart";
-import { totalApprovedAdvisorCommissions } from "@/lib/closure-commission";
 import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
@@ -311,7 +310,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         reviewNotifications={reviewNotifications}
         readReviewNotificationIds={readReviewNotificationIds}
         closureReviewNotifications={closureReviewNotifications}
-        approvedClosureCommissions={office?.closuresEnabled ? totalApprovedAdvisorCommissions(advisorClosures) : null}
+        advisorClosures={office?.closuresEnabled ? advisorClosures : null}
       />
     );
   }

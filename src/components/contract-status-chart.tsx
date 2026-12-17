@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import { stateLabel } from "@/lib/contract-types";
 
-export function ContractStatusChart({ data, description = "Distribución de los registros del periodo", labels }: { data: [string, number][]; description?: string; labels?: Record<string, string> }) {
+export function ContractStatusChart({ data, description = "Distribución de los registros del periodo", labels, className = "panel p-5 sm:p-6", icon }: { data: [string, number][]; description?: string; labels?: Record<string, string>; className?: string; icon?: ReactNode }) {
   const colors: Record<string, string> = { revision: "#BEAF87", firmado: "#1f9d77", observado: "#d76b67", borrador: "#8792a2", anulado: "#DC2626" };
   const total = data.reduce((sum, [, count]) => sum + count, 0);
   let accumulated = 0;
@@ -10,9 +11,14 @@ export function ContractStatusChart({ data, description = "Distribución de los 
     return `${colors[key] ?? "#a8a29e"} ${start}% ${accumulated}%`;
   });
   return (
-    <section className="panel p-5 sm:p-6">
-      <h2 className="text-sm font-semibold text-ink dark:text-white">Contratos por estado</h2>
-      <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{description}</p>
+    <section className={className}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-ink dark:text-white">Contratos por estado</h2>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{description}</p>
+        </div>
+        {icon}
+      </div>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-6 sm:justify-between">
         <div className="relative h-36 w-36 shrink-0 rounded-full" style={{ background: total ? `conic-gradient(${stops.join(",")})` : "conic-gradient(#e7e5e4 0 100%)" }} role="img" aria-label={`${total} contratos en el gráfico`}>
           <div className="absolute inset-[15px] grid place-content-center rounded-full bg-white text-center dark:bg-carbon-900"><strong className="text-2xl tabular-nums text-ink dark:text-white">{total}</strong><span className="text-[10px] text-ink-mute dark:text-carbon-400">contratos</span></div>
