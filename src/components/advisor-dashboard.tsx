@@ -5,6 +5,7 @@ import type { AdvisorReviewNotification, Contract } from "@/lib/contracts";
 import { formatBoliviaDateTime } from "@/lib/format-date-time";
 import { AdvisorReviewNotifications } from "@/components/advisor-review-notifications";
 import { AdvisorClosureReviewNotifications } from "@/components/advisor-closure-review-notifications";
+import { ContractStatusChart } from "@/components/contract-status-chart";
 import type { Closure } from "@/lib/closures";
 
 const timeZone = "America/La_Paz";
@@ -60,7 +61,8 @@ function SummaryCard({ title, value, hint, icon }: { title: string; value: numbe
   );
 }
 
-export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, showClosureReviews }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; showClosureReviews: boolean }) {
+export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, approvedClosureCommissions }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; approvedClosureCommissions: { BOB: number; USD: number } | null }) {
+  const showClosureReviews = approvedClosureCommissions !== null;
   const today = boliviaDate(new Date());
   const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
   const upcoming = contracts
@@ -79,6 +81,14 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
   const visibleApproved = approved.slice(0, 3);
   const pendingReview = contracts.filter((contract) => contract.estado === "revision").length;
 
+  const summaryCards = (
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <SummaryCard title="Contratos creados" value={contracts.length} hint="Total de contratos de tu oficina creados por ti" icon="contracts" />
+      <SummaryCard title="Pendientes de revisión" value={pendingReview} hint="Contratos que esperan revisión legal" icon="review" />
+      <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
+    </div>
+  );
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -93,16 +103,44 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
         </Link>
       </header>
 
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <SummaryCard title="Contratos creados" value={contracts.length} hint="Total de contratos de tu oficina creados por ti" icon="contracts" />
-        <SummaryCard title="Pendientes de revisión" value={pendingReview} hint="Contratos que esperan revisión legal" icon="review" />
-        <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
-      </div>
+      {!showClosureReviews && summaryCards}
 
-      <div className={`grid min-w-0 items-start gap-4 ${showClosureReviews ? "xl:grid-cols-2" : ""}`}>
+      <div className={`grid min-w-0 items-start gap-4 ${showClosureReviews ? "lg:grid-cols-2" : ""}`}>
         <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
         {showClosureReviews && <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />}
       </div>
+
+      {approvedClosureCommissions && (
+        <>
+          {summaryCards}
+          <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+            <section className="panel min-w-0 p-5 sm:p-6">
+              <h2 className="text-sm font-semibold text-ink dark:text-white">Monto total de cierres aprobados</h2>
+              <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Tu comisión en cierres aprobados por Administración</p>
+              <dl className="mt-6 grid gap-3 sm:grid-cols-2">
+                {(["BOB", "USD"] as const).map((currency) => (
+                  <div key={currency} className="min-w-0 rounded-xl bg-gold-50 p-4 dark:bg-gold-500/10">
+                    <dt className="text-xs text-ink-mute dark:text-carbon-300">{currency === "BOB" ? "Bolivianos" : "Dólares estadounidenses"}</dt>
+                    <dd className="mt-1 break-words text-xl font-semibold tabular-nums text-ink dark:text-white">
+                      {currency === "BOB" ? "Bs" : "USD"} {approvedClosureCommissions[currency].toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <ContractStatusChart
+              data={[
+                ["firmado", approved.length],
+                ["revision", pendingReview],
+                ["anulado", contracts.filter((contract) => contract.estado === "anulado").length],
+                ["observado", contracts.filter((contract) => contract.estado === "observado").length],
+              ]}
+              description="Estado actual de tus contratos en esta oficina"
+              labels={{ firmado: "Aprobados", anulado: "Anulados", observado: "Observados" }}
+            />
+          </div>
+        </>
+      )}
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
         <section className="panel min-w-0 overflow-hidden">

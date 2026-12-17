@@ -2,9 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { requireSession, withSessionTenant } from "@/lib/auth";
 import { listAdvisorReviewNotifications, listContracts, listReadAdvisorReviewNotifications, type Contract } from "@/lib/contracts";
-import { stateLabel, typeLabel } from "@/lib/contract-types";
+import { typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
+import { ContractStatusChart } from "@/components/contract-status-chart";
+import { totalApprovedAdvisorCommissions } from "@/lib/closure-commission";
 import { AdvisorDashboard } from "@/components/advisor-dashboard";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
@@ -144,32 +146,6 @@ function TrendChart({ data }: { data: { label: string; created: number; signed: 
           <path d={line("signed")} fill="none" stroke={chartSlate} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           {data.map((point, index) => <g key={point.label}><circle cx={x(index)} cy={y(point.created)} r="3.5" fill={chartGold} stroke="white" strokeWidth="1.5" /><circle cx={x(index)} cy={y(point.signed)} r="3" fill={chartSlate} stroke="white" strokeWidth="1.5" /><text x={x(index)} y="235" textAnchor="middle" className="fill-ink-mute text-[10px] dark:fill-carbon-500">{point.label}</text></g>)}
         </svg>
-      </div>
-    </section>
-  );
-}
-
-function StatusChart({ data }: { data: [string, number][] }) {
-  const colors: Record<string, string> = { revision: "#BEAF87", firmado: "#1f9d77", observado: "#d76b67", borrador: "#8792a2", anulado: "#DC2626" };
-  const total = data.reduce((sum, [, count]) => sum + count, 0);
-  let accumulated = 0;
-  const stops = data.map(([key, value]) => {
-    const start = accumulated;
-    accumulated += total ? value / total * 100 : 0;
-    return `${colors[key] ?? "#a8a29e"} ${start}% ${accumulated}%`;
-  });
-  return (
-    <section className="panel p-5 sm:p-6">
-      <h2 className="text-sm font-semibold text-ink dark:text-white">Contratos por estado</h2>
-      <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Distribución de los registros del periodo</p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-6 sm:justify-between">
-        <div className="relative h-36 w-36 shrink-0 rounded-full" style={{ background: total ? `conic-gradient(${stops.join(",")})` : "conic-gradient(#e7e5e4 0 100%)" }} role="img" aria-label={`${total} contratos en el periodo`}>
-          <div className="absolute inset-[15px] grid place-content-center rounded-full bg-white text-center dark:bg-carbon-900"><strong className="text-2xl tabular-nums text-ink dark:text-white">{total}</strong><span className="text-[10px] text-ink-mute dark:text-carbon-400">contratos</span></div>
-        </div>
-        <ul className="min-w-[150px] flex-1 space-y-3">
-          {data.map(([key, value]) => <li key={key} className="flex items-center justify-between gap-3 text-xs"><span className="flex items-center gap-2 text-ink-soft dark:text-carbon-300"><i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: colors[key] ?? "#a8a29e" }} />{stateLabel(key)}</span><span className="font-semibold tabular-nums text-ink dark:text-carbon-100">{value}</span></li>)}
-          {!data.length && <li className="text-sm text-ink-mute dark:text-carbon-400">Sin datos en este periodo.</li>}
-        </ul>
       </div>
     </section>
   );
@@ -324,10 +300,20 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       listReadAdvisorReviewNotifications(session.username),
     ]);
     const office = session.officeId ? await getOffice(session.officeId) : null;
-    const closureReviewNotifications = office?.closuresEnabled
-      ? listUnreadClosureReviewNotifications(await listClosures(), session.username)
+    const advisorClosures = office?.closuresEnabled
+      ? (await listClosures()).filter((closure) => closure.registeredBy === session.username)
       : [];
-    return <AdvisorDashboard advisorName={session.name} contracts={contracts} reviewNotifications={reviewNotifications} readReviewNotificationIds={readReviewNotificationIds} closureReviewNotifications={closureReviewNotifications} showClosureReviews={Boolean(office?.closuresEnabled)} />;
+    const closureReviewNotifications = listUnreadClosureReviewNotifications(advisorClosures, session.username);
+    return (
+      <AdvisorDashboard
+        advisorName={session.name}
+        contracts={contracts}
+        reviewNotifications={reviewNotifications}
+        readReviewNotificationIds={readReviewNotificationIds}
+        closureReviewNotifications={closureReviewNotifications}
+        approvedClosureCommissions={office?.closuresEnabled ? totalApprovedAdvisorCommissions(advisorClosures) : null}
+      />
+    );
   }
   const query = await searchParams;
   const today = boliviaDate(new Date());
@@ -445,7 +431,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className={`grid min-w-0 items-stretch gap-4 ${closuresEnabledForOffice ? "xl:grid-cols-3" : "md:grid-cols-2"}`}>
         <PendingContractsPanel contracts={pendingReviewContracts} title={contractsQueueTitle} description={contractsQueueDescription} />
         {closuresEnabledForOffice && <PendingClosuresPanel closures={pendingClosures} />}
-        <StatusChart data={byStatus} />
+        <ContractStatusChart data={byStatus} />
       </div>
 
       <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.8fr)]">

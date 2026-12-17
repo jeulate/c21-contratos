@@ -37,6 +37,7 @@ export type Closure = {
   propertyUrl?: string;
   transactionType: ClosureType;
   transactionAmount: number;
+  transactionCurrency?: "BOB" | "USD";
   commissionBasePercent?: number;
   commissionBaseAmount?: number;
   commissionAmount: number;
@@ -82,7 +83,7 @@ export type ClosureDeclarationInput = Pick<Closure,
   | "propertyId" | "registrationRole" | "closingDate" | "captadorUsername" | "captadorName" | "captadorOffice" | "captadorPhone" | "captadorExternal"
   | "colocadorUsername" | "colocadorName" | "colocadorOffice" | "colocadorPhone" | "colocadorExternal" | "propertyAddress" | "propertyType" | "propertyTitle" | "propertyUrl"
   | "transactionType" | "transactionAmount" | "exchangeRate" | "ownerName" | "ownerPhone" | "clientName" | "clientPhone" | "exclusive"
-> & Pick<Closure, "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt" | "commissionAccountSnapshot">;
+> & Required<Pick<Closure, "transactionCurrency">> & Pick<Closure, "paymentReceipt" | "officeReceipt" | "teamLeaderReceipt" | "commissionAccountSnapshot">;
 
 const allKey = "closures:all";
 const recordKey = (id: string) => `closure:${id}`;
