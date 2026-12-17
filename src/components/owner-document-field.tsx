@@ -49,7 +49,7 @@ export function OwnerDocumentField({
         defaultValue={value === undefined ? initialNumber : undefined}
         onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined}
         className={`input ${className ?? ""}`}
-        placeholder={type === "CI" ? "Ej.: 785462-1D" : type === "Otro" ? "Ej.: E-10131360" : "Número de DNI"}
+        placeholder={type === "CI" ? "Ej.: 785462-1D" : type === "CI extranjero" ? "Ej.: E-10131360" : "Ej.: AB123456"}
         required={required}
         pattern={ownerDocumentPattern(type)}
         maxLength={type === "CI" ? 16 : 40}

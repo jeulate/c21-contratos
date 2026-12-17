@@ -1,4 +1,4 @@
-import { initialOwnerDocumentType, ownerIdentityClause } from "./owner-documents";
+import { ownerIdentityClause, ownerIdentityLabel, ownerDesignation, storedOwnerDocumentType } from "./owner-documents";
 import { updateOwnerWordingInWordXml } from "./owner-template-wording";
 import Docxtemplater from "docxtemplater";
 import PizZip from "pizzip";
@@ -37,7 +37,8 @@ export function buildContractTemplateData(contract: Contract) {
   const owner1 = {
     fullName: uppercaseName(contract.cliente),
     identityNumber: contract.clienteDoc,
-    identityClause: ownerIdentityClause(initialOwnerDocumentType(extras.owner1DocumentType, contract.clienteDoc), contract.clienteDoc, value(extras, "owner1IssuedIn")),
+    identityLabel: ownerIdentityLabel(storedOwnerDocumentType(extras.owner1DocumentType, contract.clienteDoc), contract.clienteDoc, value(extras, "owner1IssuedIn")),
+    identityClause: ownerIdentityClause(storedOwnerDocumentType(extras.owner1DocumentType, contract.clienteDoc), contract.clienteDoc, value(extras, "owner1IssuedIn")),
     identityIssuedIn: value(extras, "owner1IssuedIn"),
     address: value(extras, "owner1Address"),
     email: value(extras, "owner1Email"),
@@ -46,7 +47,8 @@ export function buildContractTemplateData(contract: Contract) {
   const owner2 = {
     fullName: uppercaseName(value(extras, "owner2Name")),
     identityNumber: value(extras, "owner2IdentityNumber"),
-    identityClause: ownerIdentityClause(initialOwnerDocumentType(extras.owner2DocumentType, value(extras, "owner2IdentityNumber")), value(extras, "owner2IdentityNumber"), value(extras, "owner2IssuedIn")),
+    identityLabel: ownerIdentityLabel(storedOwnerDocumentType(extras.owner2DocumentType, value(extras, "owner2IdentityNumber")), value(extras, "owner2IdentityNumber"), value(extras, "owner2IssuedIn")),
+    identityClause: ownerIdentityClause(storedOwnerDocumentType(extras.owner2DocumentType, value(extras, "owner2IdentityNumber")), value(extras, "owner2IdentityNumber"), value(extras, "owner2IssuedIn")),
     identityIssuedIn: value(extras, "owner2IssuedIn"),
     address: value(extras, "owner2Address"),
     email: value(extras, "owner2Email"),
@@ -55,7 +57,7 @@ export function buildContractTemplateData(contract: Contract) {
   const owners = [
     { ...owner1, number: "1" },
     ...(owner2.fullName.trim() ? [{ ...owner2, number: "2" }] : []),
-    ...(contract.additionalOwners ?? []).map((owner, index) => ({ ...owner, identityClause: ownerIdentityClause(initialOwnerDocumentType(owner.documentType, owner.identityNumber), owner.identityNumber, owner.identityIssuedIn), fullName: uppercaseName(owner.fullName), email: "", whatsapp: "", number: String(index + 3) })),
+    ...(contract.additionalOwners ?? []).map((owner, index) => ({ ...owner, identityLabel: ownerIdentityLabel(storedOwnerDocumentType(owner.documentType, owner.identityNumber), owner.identityNumber, owner.identityIssuedIn), identityClause: ownerIdentityClause(storedOwnerDocumentType(owner.documentType, owner.identityNumber), owner.identityNumber, owner.identityIssuedIn), fullName: uppercaseName(owner.fullName), email: "", whatsapp: "", number: String(index + 3) })),
   ];
   const property = {
     reference: contract.propiedad,
@@ -116,6 +118,7 @@ export function buildContractTemplateData(contract: Contract) {
     owner1,
     owner2,
     owners,
+    ownerDesignation: ownerDesignation(owners.length),
     property,
     advisor,
     contract: contractData,

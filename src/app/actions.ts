@@ -1277,8 +1277,8 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
     const typeDefinition = CONTRACT_TYPES.find((item) => item.id === type && item.templateBased);
     if (!typeDefinition) return { error: "Selecciona uno de los cuatro modelos de exclusividad." };
     const supported = new Set([
-      "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
-      "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
+      "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityLabel", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
+      "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityLabel", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
       "owners",
       "property.reference", "property.name", "property.class", "property.activity", "property.department", "property.province",
       "property.municipality", "property.hectares", "property.executorialTitle", "property.cadastralPlan", "property.registry",
@@ -1294,8 +1294,8 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
     if (unsupported.length) return { error: `Marcadores sin correspondencia para este modelo: ${unsupported.map((tag) => `{{${tag}}}`).join(", ")}` };
     if (sourceVersion) {
       const ownerTags = new Set([
-        "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
-        "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
+        "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityLabel", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
+        "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityLabel", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
       ]);
       const replacedByOwnersList = tags.includes("owners");
       const removed = sourceVersion.tags.filter((tag) => {
@@ -1344,9 +1344,9 @@ export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData)
   const typeDefinition = CONTRACT_TYPES.find((item) => item.id === tipo && item.templateBased);
   if (!typeDefinition) return { error: "Selecciona uno de los cuatro modelos de exclusividad." };
   const supported = new Set([
-    "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
-    "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
-    "owners", "number", "fullName", "identityNumber", "identityClause", "identityIssuedIn", "address", "email", "whatsapp", "separator",
+    "owner1.fullName", "owner1.identityNumber", "owner1.identityClause", "owner1.identityLabel", "owner1.identityIssuedIn", "owner1.address", "owner1.email", "owner1.whatsapp",
+    "owner2.fullName", "owner2.identityNumber", "owner2.identityClause", "owner2.identityLabel", "owner2.identityIssuedIn", "owner2.address", "owner2.email", "owner2.whatsapp",
+    "owners", "number", "fullName", "identityNumber", "identityClause", "identityLabel", "ownerDesignation", "identityIssuedIn", "address", "email", "whatsapp", "separator",
     "property.reference", "property.name", "property.class", "property.activity", "property.department", "property.province",
     "property.municipality", "property.hectares", "property.executorialTitle", "property.cadastralPlan", "property.registry",
     "property.cadastralCertificate", "property.zone", "property.uv", "property.block", "property.lot", "property.type", "property.address",
