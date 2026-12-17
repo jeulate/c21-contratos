@@ -4,6 +4,7 @@ import { useFormState } from "react-dom";
 import { FormEvent, KeyboardEvent, useRef, useState } from "react";
 import { changeContractStateAction, FormState } from "@/app/actions";
 import { SubmitButton } from "./submit-button";
+import { CorporateSelect } from "./corporate-select";
 import { STATES } from "@/lib/contract-types";
 
 function serializeObservation(editor: HTMLElement): string {
@@ -138,9 +139,13 @@ export function ContractStatePanel({ id, currentState, allowedStates }: { id: st
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="estado">Cambiar estado a</label>
-          <select id="estado" name="estado" className="input" value={nextState} onChange={(event) => setNextState(event.target.value)}>
-            {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          <CorporateSelect
+            id="estado"
+            name="estado"
+            value={nextState}
+            onValueChange={setNextState}
+            options={options.map((option) => ({ value: option.id, label: option.label }))}
+          />
         </div>
         {nextState === "observado" ? <div className="sm:col-span-2">
           <label className="label" htmlFor="comentario-editor">Observación para el asesor</label>
