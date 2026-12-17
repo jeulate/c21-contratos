@@ -7,6 +7,7 @@ import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
 import { ContractStatusChart } from "@/components/contract-status-chart";
 import { AdvisorDashboard } from "@/components/advisor-dashboard";
+import { MetricCard, metricMonths, monthChange } from "@/components/dashboard-metric-card";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { getUser, listUsers } from "@/lib/users";
@@ -44,12 +45,6 @@ function shiftDate(date: string, amount: number) {
   return shifted.toISOString().slice(0, 10);
 }
 
-function shiftMonth(month: string, amount: number) {
-  const shifted = new Date(`${month}-01T12:00:00Z`);
-  shifted.setUTCMonth(shifted.getUTCMonth() + amount);
-  return shifted.toISOString().slice(0, 7);
-}
-
 function monthKey(value?: string) {
   return value ? boliviaDate(new Date(value)).slice(0, 7) : undefined;
 }
@@ -71,52 +66,6 @@ function countBy<T>(items: T[], getKey: (item: T) => string) {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-function MetricIcon({ kind }: { kind: "documents" | "signed" | "review" | "money" }) {
-  const paths = {
-    documents: <><path d="M7 3.75h7l4 4v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
-    signed: <><path d="m5 12 4.5 4.5L19 7" /><circle cx="12" cy="12" r="9" /></>,
-    review: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    money: <><path d="M12 3v18m5-14H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>,
-  };
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">{paths[kind]}</svg>;
-}
-
-function MetricSparkline({ values, id }: { values: number[]; id: string }) {
-  const max = Math.max(1, ...values);
-  const coords = values.map((value, index) => ({ x: values.length <= 1 ? 80 : index * 160 / (values.length - 1), y: 38 - value / max * 30 }));
-  const line = coords.reduce((path, point, index) => {
-    if (!index) return `M ${point.x} ${point.y}`;
-    const previous = coords[index - 1];
-    const middle = (previous.x + point.x) / 2;
-    return `${path} C ${middle} ${previous.y}, ${middle} ${point.y}, ${point.x} ${point.y}`;
-  }, "");
-  const area = coords.length ? `${line} L ${coords.at(-1)!.x} 46 L ${coords[0].x} 46 Z` : "";
-  return <svg viewBox="0 0 160 48" role="img" aria-label="Tendencia mensual de los últimos seis meses" className="h-11 w-[42%] min-w-20 max-w-36 shrink-0 overflow-visible">
-    <defs><linearGradient id={`metric-fill-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#BEAF87" stopOpacity=".34" /><stop offset="100%" stopColor="#BEAF87" stopOpacity="0" /></linearGradient></defs>
-    <path d={area} fill={`url(#metric-fill-${id})`} />
-    <path d={line} fill="none" stroke="#a28d5b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="dark:stroke-gold-300" />
-  </svg>;
-}
-
-function MetricCard({ label, value, sub, kind, detail, trend, inverseTrend = false }: { label: string; value: string | number; sub: string; kind: "documents" | "signed" | "review" | "money"; detail?: string; trend: { values: number[]; change: number | null }; inverseTrend?: boolean }) {
-  const change = trend.change;
-  const favorable = change !== null && (inverseTrend ? change < 0 : change > 0);
-  const neutral = change === 0 || change === null;
-  const trendTone = neutral ? "text-ink-mute dark:text-carbon-400" : favorable ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300";
-  return (
-    <section className="panel flex min-h-[174px] min-w-0 flex-col justify-between rounded-xl p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><p className="text-sm font-semibold text-ink-soft dark:text-carbon-300">{label}</p><div className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${trendTone}`}>
-          {change === null ? <span className="rounded-full bg-gold-100 px-1.5 py-0.5 text-[10px] font-semibold text-gold-900 dark:bg-gold-500/15 dark:text-gold-200">Nuevo</span> : <><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className={`h-3.5 w-3.5 ${change < 0 ? "rotate-180" : ""}`}><path d="M8 13V3m0 0L4.5 6.5M8 3l3.5 3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><span>{Math.abs(change).toLocaleString("es-BO", { maximumFractionDigits: 1 })}%</span></>}
-          <span className="font-normal text-ink-mute dark:text-carbon-500">frente al mes pasado</span>
-        </div></div>
-        <span className={`mt-0.5 shrink-0 ${kind === "signed" ? "text-emerald-700 dark:text-emerald-300" : kind === "review" ? "text-amber-700 dark:text-amber-300" : "text-gold-700 dark:text-gold-300"}`}><MetricIcon kind={kind} /></span>
-      </div>
-      <div className="mt-3 flex min-w-0 items-end justify-between gap-2"><div className="min-w-0"><p className="break-words text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-[28px]">{value}</p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{sub}</p>{detail && <p className="mt-2 text-[11px] leading-snug tabular-nums text-ink-soft dark:text-carbon-300">{detail}</p>}</div><MetricSparkline values={trend.values} id={kind} /></div>
-    </section>
-  );
 }
 
 function TrendChart({ data }: { data: { label: string; created: number; signed: number }[] }) {
@@ -342,7 +291,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const signedWithoutRate = signedInRange.filter((contract) => !bobPerCurrency.has(contract.moneda)).length;
   const signedBob = signedInRange.reduce((sum, contract) => sum + contract.monto * (bobPerCurrency.get(contract.moneda) ?? 0), 0);
   const signedUsd = signedBob / exchangeRate;
-  const comparisonMonths = Array.from({ length: 6 }, (_, index) => shiftMonth(to.slice(0, 7), index - 5));
+  const comparisonMonths = metricMonths(to.slice(0, 7));
   const monthlyCreated = new Map(comparisonMonths.map((month) => [month, 0]));
   const monthlySigned = new Map(comparisonMonths.map((month) => [month, 0]));
   const monthlyReview = new Map(comparisonMonths.map((month) => [month, 0]));
@@ -359,11 +308,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     monthlySigned.set(signedMonth, (monthlySigned.get(signedMonth) ?? 0) + 1);
     monthlySignedAmount.set(signedMonth, (monthlySignedAmount.get(signedMonth) ?? 0) + contract.monto * (bobPerCurrency.get(contract.moneda) ?? 0));
   }
-  const monthChange = (values: number[]) => {
-    const previous = values.at(-2) ?? 0;
-    const current = values.at(-1) ?? 0;
-    return previous === 0 ? current === 0 ? 0 : null : ((current - previous) / previous) * 100;
-  };
   const createdMetricTrend = comparisonMonths.map((month) => monthlyCreated.get(month) ?? 0);
   const signedMetricTrend = comparisonMonths.map((month) => monthlySigned.get(month) ?? 0);
   const reviewMetricTrend = comparisonMonths.map((month) => monthlyReview.get(month) ?? 0);
