@@ -862,9 +862,13 @@ export async function saveClosureOfficeSettingsAction(_: FormState, fd: FormData
   if (new Set(parsed.data.categories.map((item) => item.id)).size !== parsed.data.categories.length || new Set(parsed.data.groups.map((item) => item.id)).size !== parsed.data.groups.length) return { error: "No se permiten identificadores repetidos." };
   if (parsed.data.groups.filter((item) => item.type === "TEAM").length > 4 || parsed.data.groups.filter((item) => item.type === "TRIPLE_21").length > 5) return { error: "Se permiten hasta 4 Teams y 5 Equipos Triple 21." };
   const officeUsers = await withSessionTenant(session, () => listUsers());
-  const activeAdvisors = officeUsers.filter((user) => user.role === "asesor" && user.active);
-  for (const group of parsed.data.groups.filter((item) => item.active && item.type === "TEAM")) {
-    if (!group.leaderUsername || !activeAdvisors.some((user) => user.username === group.leaderUsername)) return { error: `Asigna un Team Leader activo de esta oficina al equipo ${group.name}.` };
+  const eligibleLeaders = new Set(officeUsers.filter((user) => user.role === "asesor" && user.active).map((user) => user.username));
+  for (const group of parsed.data.groups) {
+    const requiresLeader = group.active && group.type === "TEAM";
+    if ((requiresLeader || group.leaderUsername) && !eligibleLeaders.has(group.leaderUsername ?? "")) {
+      const label = group.type === "TEAM" ? "Team Leader" : "capitán";
+      return { error: `Asigna un asesor activo de esta oficina como ${label} de ${group.name}.` };
+    }
   }
   const saved = await withSessionTenant(session, () => saveClosureSettings(parsed.data as ClosureOfficeSettings, session.username));
   revalidatePath("/cierres/configuracion");

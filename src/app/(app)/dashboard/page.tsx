@@ -346,7 +346,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const contractsQueueDescription = session.role === "legal" ? "Pendientes de revisión legal." : "Pendientes de validación administrativa.";
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className={`space-y-5 sm:space-y-6 ${session.role === "admin" || session.role === "administrativo" ? "dashboard-panel-effects" : ""}`}>
       <section className="panel overflow-hidden">
         <div className="flex flex-col gap-5 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6 lg:flex-row lg:items-start lg:justify-between">
           <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-700 dark:text-gold-300">Rendimiento operativo</p><h2 className="mt-1 text-lg font-semibold text-ink dark:text-white">Resumen general</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{dateRangeLabel} · datos de contratos</p></div>
