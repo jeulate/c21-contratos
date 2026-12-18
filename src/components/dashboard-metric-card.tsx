@@ -68,7 +68,7 @@ function MetricComparison({ change, inverseTrend, label }: { change: number | nu
   );
 }
 
-export function MetricCard({ label, value, sub, kind, detail, trend, inverseTrend = false, secondaryTrend }: {
+export function MetricCard({ label, value, sub, kind, detail, trend, inverseTrend = false, secondaryTrend, compactInAdvisorLayout = false }: {
   label: string;
   value: string | number;
   sub: string;
@@ -77,9 +77,10 @@ export function MetricCard({ label, value, sub, kind, detail, trend, inverseTren
   trend: MetricTrend;
   inverseTrend?: boolean;
   secondaryTrend?: MetricTrend;
+  compactInAdvisorLayout?: boolean;
 }) {
   return (
-    <section className={metricCardClassName}>
+    <section className={`${metricCardClassName} ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:p-3" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink-soft dark:text-carbon-300">{label}</p>
@@ -88,14 +89,14 @@ export function MetricCard({ label, value, sub, kind, detail, trend, inverseTren
         </div>
         <span className={`mt-0.5 shrink-0 ${kind === "signed" ? "text-emerald-700 dark:text-emerald-300" : kind === "review" ? "text-amber-700 dark:text-amber-300" : "text-gold-700 dark:text-gold-300"}`}><MetricIcon kind={kind} /></span>
       </div>
-      <div className="mt-3 flex min-w-0 items-end justify-between gap-2">
+      <div className={`mt-3 flex min-w-0 items-end justify-between gap-2 ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:grid xl:[@container(min-width:1040px)]:grid-cols-1 xl:[@container(min-width:1040px)]:[&>svg]:h-7 xl:[@container(min-width:1040px)]:[&>svg]:w-full xl:[@container(min-width:1040px)]:[&>svg]:max-w-none" : ""}`}>
         <div className="min-w-0">
-          <p className="break-words text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-[28px]">{value}</p>
+          <p className={`break-words text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-[28px] ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:text-xl" : ""}`}>{value}</p>
           <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{sub}</p>
           {detail && <p className="mt-2 break-words text-[11px] leading-snug tabular-nums text-ink-soft dark:text-carbon-300">{detail}</p>}
         </div>
         {secondaryTrend ? (
-          <div className="grid w-[42%] min-w-20 max-w-36 shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 text-[10px] text-ink-mute dark:text-carbon-400">
+          <div className={`grid w-[42%] min-w-20 max-w-36 shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 text-[10px] text-ink-mute dark:text-carbon-400 ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:w-full xl:[@container(min-width:1040px)]:max-w-none" : ""}`}>
             <span aria-hidden="true">Bs</span>
             <MetricSparkline values={trend.values} id={kind} label="bolivianos" compact />
             <span aria-hidden="true">USD</span>

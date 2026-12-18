@@ -94,11 +94,12 @@ function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract
         sub="Tu comisión acumulada por moneda"
         detail={`USD ${amountFormatter.format(commissionTotals.USD)}`}
         kind="money"
+        compactInAdvisorLayout
         trend={trend(monthlyCommissions.map((amount) => amount.BOB))}
         secondaryTrend={trend(monthlyCommissions.map((amount) => amount.USD))}
       />
-      <MetricCard label="Contratos creados" value={contracts.length} sub="Total de contratos creados por ti" kind="documents" trend={trend(monthlyCounts(createdMonths))} />
-      <MetricCard label="Pendientes de revisión" value={pending.length} sub="Según el mes del último envío a revisión" kind="review" trend={trend(monthlyCounts(pendingMonths))} inverseTrend />
+      <MetricCard label="Contratos creados" value={contracts.length} sub="Total de contratos creados por ti" kind="documents" trend={trend(monthlyCounts(createdMonths))} compactInAdvisorLayout />
+      <MetricCard label="Pendientes de revisión" value={pending.length} sub="Según el mes del último envío a revisión" kind="review" trend={trend(monthlyCounts(pendingMonths))} inverseTrend compactInAdvisorLayout />
       <ContractStatusChart
         data={[
           ["firmado", contracts.filter((contract) => contract.estado === "firmado").length],
