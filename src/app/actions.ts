@@ -800,6 +800,7 @@ export async function submitClosureDeclaration(_: FormState, fd: FormData): Prom
       } = parsed.data;
       await createClosure({
         ...declarationData,
+        transactionCurrency,
         exchangeRate: transactionCurrency === "USD" ? exchangeRate : 1,
         propertyId: property.id,
         propertyAddress: property.direccion ?? "Dirección no publicada en C21",
@@ -931,6 +932,7 @@ export async function changeOfficeClosureStatus(id: string, status: ClosureStatu
       }
       if (updated) {
         revalidatePath("/cierres");
+        revalidatePath("/dashboard");
         return { ok: "Estado del cierre actualizado." };
       }
     }
@@ -943,6 +945,7 @@ export async function changeOfficeClosureStatus(id: string, status: ClosureStatu
     try {
       await updateClosureStatus(id, parsed.data.status, parsed.data.notes, session.username, parsed.data.receiptReplacementRequired);
       revalidatePath("/cierres");
+      revalidatePath("/dashboard");
       return { ok: "Estado del cierre actualizado." };
     } catch (error) {
       return { error: error instanceof Error ? error.message : "No se pudo actualizar el cierre." };
@@ -1035,8 +1038,9 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
       teamLeaderPercent: closure.teamLeaderPercent ?? configuredCategory?.teamLeaderPercent ?? 0,
       active: true,
     };
+    const exchangeRate = closure.transactionCurrency === "BOB" ? 1 : parsed.data.exchangeRate;
     const commission = calculateClosureCommission({
-      amount: parsed.data.transactionAmount * parsed.data.exchangeRate,
+      amount: parsed.data.transactionAmount * exchangeRate,
       transactionType: closure.transactionType,
       sameAdvisor: !closure.captadorExternal && !closure.colocadorExternal && closure.captadorUsername === closure.colocadorUsername,
       nationalPercent: closure.nationalOfficePercent ?? settings.nationalOfficePercent ?? 0,
@@ -1070,7 +1074,7 @@ export async function submitObservedClosureCorrection(_: FormState, fd: FormData
       await saveObservedClosureCorrection(closure.id, session.username, {
         closingDate: parsed.data.closingDate,
         transactionAmount: parsed.data.transactionAmount,
-        exchangeRate: parsed.data.exchangeRate,
+        exchangeRate,
         ownerName: parsed.data.ownerName || closure.ownerName,
         ownerPhone: parsed.data.ownerPhone || closure.ownerPhone,
         clientName: parsed.data.clientName || closure.clientName,

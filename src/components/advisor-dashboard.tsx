@@ -5,6 +5,9 @@ import type { AdvisorReviewNotification, Contract } from "@/lib/contracts";
 import { formatBoliviaDateTime } from "@/lib/format-date-time";
 import { AdvisorReviewNotifications } from "@/components/advisor-review-notifications";
 import { AdvisorClosureReviewNotifications } from "@/components/advisor-closure-review-notifications";
+import { MetricCard, MetricIcon, metricCardClassName, metricMonths, monthChange } from "@/components/dashboard-metric-card";
+import { ContractStatusChart } from "@/components/contract-status-chart";
+import { totalApprovedAdvisorCommissions } from "@/lib/closure-commission";
 import type { Closure } from "@/lib/closures";
 
 const timeZone = "America/La_Paz";
@@ -39,12 +42,13 @@ function getApprovedAt(contract: Contract) {
   return contract.history.findLast((entry) => entry.changes.includes("Cambió estado de revision a firmado"))?.at ?? contract.updatedAt;
 }
 
-function SummaryCard({ title, value, hint, icon }: { title: string; value: number; hint: string; icon: "contracts" | "review" | "calendar" }) {
-  const iconPaths = {
+const iconPaths = {
     contracts: <><path d="M7 3.75h7l4 4v12.5A1.75 1.75 0 0 1 16.25 22h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
     review: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     calendar: <><rect x="3.5" y="5" width="17" height="16" rx="2" /><path d="M7.5 3v4M16.5 3v4M4 9.5h16" /></>,
   };
+
+function SummaryCard({ title, value, hint, icon }: { title: string; value: number; hint: string; icon: "contracts" | "review" | "calendar" }) {
   return (
     <section className="panel relative min-w-0 overflow-hidden p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -60,7 +64,59 @@ function SummaryCard({ title, value, hint, icon }: { title: string; value: numbe
   );
 }
 
-export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, showClosureReviews }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; showClosureReviews: boolean }) {
+const amountFormatter = new Intl.NumberFormat("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract[]; closures: Closure[]; today: string }) {
+  const months = metricMonths(today.slice(0, 7));
+  const monthOf = (timestamp: string) => boliviaDate(new Date(timestamp)).slice(0, 7);
+  const commissionTotals = totalApprovedAdvisorCommissions(closures);
+  const closureApprovals = closures.flatMap((closure) => {
+    const approval = closure.history.findLast((entry) => entry.status === "verificado");
+    return approval ? [{ closure, month: monthOf(approval.changedAt) }] : [];
+  });
+  const commissionsFor = (month: string) => totalApprovedAdvisorCommissions(closureApprovals.filter((item) => item.month === month).map((item) => item.closure));
+  const monthlyCommissions = months.map(commissionsFor);
+
+  const createdMonths = contracts.map((contract) => monthOf(contract.createdAt));
+  const pending = contracts.filter((contract) => contract.estado === "revision");
+  const pendingMonths = pending.flatMap((contract) => {
+    const submitted = contract.history.findLast((entry) => entry.changes.some((change) => /^Cambió estado de \S+ a revision$/.test(change) || change === "Contrato creado y enviado a revisión legal"));
+    return submitted ? [monthOf(submitted.at)] : [];
+  });
+  const monthlyCounts = (events: string[]) => months.map((month) => events.filter((value) => value === month).length);
+  const trend = (values: number[]) => ({ values, change: monthChange(values) });
+
+  return (
+    <section aria-label="Indicadores del asesor" className="grid min-w-0 gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 dark:border-carbon-800 dark:bg-carbon-950/50 sm:grid-cols-2 xl:[@container(min-width:1040px)]:grid-cols-3">
+      <MetricCard
+        label="Total Cierres"
+        value={`Bs. ${amountFormatter.format(commissionTotals.BOB)}`}
+        detail={`USD ${amountFormatter.format(commissionTotals.USD)}`}
+        kind="money"
+        compactInAdvisorLayout
+        trend={trend(monthlyCommissions.map((amount) => amount.BOB))}
+        secondaryTrend={monthlyCommissions.map((amount) => amount.USD)}
+      />
+      <MetricCard label="Contratos creados" value={contracts.length} sub="Total de contratos creados por ti" kind="documents" trend={trend(monthlyCounts(createdMonths))} compactInAdvisorLayout />
+      <MetricCard label="Pendientes de revisión" value={pending.length} sub="Según el mes del último envío a revisión" kind="review" trend={trend(monthlyCounts(pendingMonths))} inverseTrend compactInAdvisorLayout />
+      <ContractStatusChart
+        data={[
+          ["firmado", contracts.filter((contract) => contract.estado === "firmado").length],
+          ["revision", pending.length],
+          ["anulado", contracts.filter((contract) => contract.estado === "anulado").length],
+          ["observado", contracts.filter((contract) => contract.estado === "observado").length],
+        ]}
+        description="Estado actual de tus contratos en esta oficina"
+        labels={{ firmado: "Aprobados", anulado: "Anulados", observado: "Observados" }}
+        className={`${metricCardClassName} xl:[@container(min-width:1040px)]:col-span-full xl:[@container(min-width:1040px)]:min-h-0`}
+        compactInAdvisorLayout
+        icon={<span className="mt-0.5 shrink-0 text-gold-700 dark:text-gold-300"><MetricIcon kind="chart" /></span>}
+      />
+    </section>
+  );
+}
+
+export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, advisorClosures }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; advisorClosures: Closure[] | null }) {
   const today = boliviaDate(new Date());
   const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
   const upcoming = contracts
@@ -79,6 +135,14 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
   const visibleApproved = approved.slice(0, 3);
   const pendingReview = contracts.filter((contract) => contract.estado === "revision").length;
 
+  const summaryCards = (
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <SummaryCard title="Contratos creados" value={contracts.length} hint="Total de contratos de tu oficina creados por ti" icon="contracts" />
+      <SummaryCard title="Pendientes de revisión" value={pendingReview} hint="Contratos que esperan revisión legal" icon="review" />
+      <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
+    </div>
+  );
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -93,16 +157,24 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
         </Link>
       </header>
 
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <SummaryCard title="Contratos creados" value={contracts.length} hint="Total de contratos de tu oficina creados por ti" icon="contracts" />
-        <SummaryCard title="Pendientes de revisión" value={pendingReview} hint="Contratos que esperan revisión legal" icon="review" />
-        <SummaryCard title="Por vencer" value={upcoming.length} hint={`Próximos ${UPCOMING_EXPIRY_WINDOW_DAYS} días`} icon="calendar" />
-      </div>
-
-      <div className={`grid min-w-0 items-start gap-4 ${showClosureReviews ? "xl:grid-cols-2" : ""}`}>
-        <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
-        {showClosureReviews && <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />}
-      </div>
+      {advisorClosures ? (
+        <div className="[container-type:inline-size]">
+          <div className="grid min-w-0 items-start gap-5 sm:gap-6 xl:[@container(min-width:1040px)]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 xl:[@container(min-width:1040px)]:grid-cols-1">
+              <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
+              <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />
+            </div>
+            <AdvisorIndicators contracts={contracts} closures={advisorClosures} today={today} />
+          </div>
+        </div>
+      ) : (
+        <>
+          {summaryCards}
+          <div className="grid min-w-0 items-start gap-4">
+            <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
+          </div>
+        </>
+      )}
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
         <section className="panel min-w-0 overflow-hidden">
