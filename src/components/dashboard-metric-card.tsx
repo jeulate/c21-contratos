@@ -29,7 +29,7 @@ export function MetricIcon({ kind }: { kind: MetricKind }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">{paths[kind]}</svg>;
 }
 
-function MetricSparkline({ values, id, label, compact }: { values: number[]; id: string; label?: string; compact?: boolean }) {
+function MetricSparkline({ values, id, label, compact, fillWidth }: { values: number[]; id: string; label?: string; compact?: boolean; fillWidth?: boolean }) {
   const max = Math.max(1, ...values);
   const coords = values.map((value, index) => ({ x: values.length <= 1 ? 80 : index * 160 / (values.length - 1), y: 38 - value / max * 30 }));
   const line = coords.reduce((path, point, index) => {
@@ -39,20 +39,19 @@ function MetricSparkline({ values, id, label, compact }: { values: number[]; id:
     return `${path} C ${middle} ${previous.y}, ${middle} ${point.y}, ${point.x} ${point.y}`;
   }, "");
   const area = coords.length ? `${line} L ${coords.at(-1)!.x} 46 L ${coords[0].x} 46 Z` : "";
-  return <svg viewBox="0 0 160 48" role="img" aria-label={label ? `Tendencia en ${label} de los últimos seis meses` : "Tendencia mensual de los últimos seis meses"} className={compact ? "h-7 w-full overflow-visible" : "h-11 w-[42%] min-w-20 max-w-36 shrink-0 overflow-visible"}>
+  return <svg viewBox="0 0 160 48" preserveAspectRatio={fillWidth ? "none" : undefined} role="img" aria-label={label ? `Tendencia en ${label} de los últimos seis meses` : "Tendencia mensual de los últimos seis meses"} className={compact ? "h-7 w-full overflow-visible" : "h-11 w-[42%] min-w-20 max-w-36 shrink-0 overflow-visible"}>
     <defs><linearGradient id={`metric-fill-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#BEAF87" stopOpacity=".34" /><stop offset="100%" stopColor="#BEAF87" stopOpacity="0" /></linearGradient></defs>
     <path d={area} fill={`url(#metric-fill-${id})`} />
-    <path d={line} fill="none" stroke="#a28d5b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="dark:stroke-gold-300" />
+    <path d={line} fill="none" stroke="#a28d5b" strokeWidth="2" vectorEffect={fillWidth ? "non-scaling-stroke" : undefined} strokeLinecap="round" strokeLinejoin="round" className="dark:stroke-gold-300" />
   </svg>;
 }
 
-function MetricComparison({ change, inverseTrend, label }: { change: number | null; inverseTrend: boolean; label?: string }) {
+function MetricComparison({ change, inverseTrend }: { change: number | null; inverseTrend: boolean }) {
   const favorable = change !== null && (inverseTrend ? change < 0 : change > 0);
   const neutral = change === 0 || change === null;
   const trendTone = neutral ? "text-ink-mute dark:text-carbon-400" : favorable ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300";
   return (
     <div className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${trendTone}`}>
-      {label && <span>{label}</span>}
       {change === null ? (
         <span className="rounded-full bg-gold-100 px-1.5 py-0.5 text-[10px] font-semibold text-gold-900 dark:bg-gold-500/15 dark:text-gold-200">Nuevo</span>
       ) : (
@@ -71,38 +70,37 @@ function MetricComparison({ change, inverseTrend, label }: { change: number | nu
 export function MetricCard({ label, value, sub, kind, detail, trend, inverseTrend = false, secondaryTrend, compactInAdvisorLayout = false }: {
   label: string;
   value: string | number;
-  sub: string;
+  sub?: string;
   kind: MetricKind;
   detail?: string;
   trend: MetricTrend;
   inverseTrend?: boolean;
-  secondaryTrend?: MetricTrend;
+  secondaryTrend?: number[];
   compactInAdvisorLayout?: boolean;
 }) {
   return (
-    <section className={`${metricCardClassName} ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:p-3" : ""}`}>
+    <section className={`${metricCardClassName} ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:min-h-0 xl:[@container(min-width:1040px)]:p-3" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink-soft dark:text-carbon-300">{label}</p>
-          <MetricComparison change={trend.change} inverseTrend={inverseTrend} label={secondaryTrend ? "Bs" : undefined} />
-          {secondaryTrend && <MetricComparison change={secondaryTrend.change} inverseTrend={inverseTrend} label="USD" />}
+          {!secondaryTrend && <MetricComparison change={trend.change} inverseTrend={inverseTrend} />}
         </div>
         <span className={`mt-0.5 shrink-0 ${kind === "signed" ? "text-emerald-700 dark:text-emerald-300" : kind === "review" ? "text-amber-700 dark:text-amber-300" : "text-gold-700 dark:text-gold-300"}`}><MetricIcon kind={kind} /></span>
       </div>
-      <div className={`mt-3 flex min-w-0 items-end justify-between gap-2 ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:grid xl:[@container(min-width:1040px)]:grid-cols-1 xl:[@container(min-width:1040px)]:[&>svg]:h-7 xl:[@container(min-width:1040px)]:[&>svg]:w-full xl:[@container(min-width:1040px)]:[&>svg]:max-w-none" : ""}`}>
+      <div className={`mt-3 flex min-w-0 items-end justify-between gap-2 ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:grid xl:[@container(min-width:1040px)]:grid-cols-1 xl:[@container(min-width:1040px)]:[&>svg]:h-7 xl:[@container(min-width:1040px)]:[&>svg]:w-full xl:[@container(min-width:1040px)]:[&>svg]:max-w-none xl:[@container(min-width:1250px)]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" : ""}`}>
         <div className="min-w-0">
           <p className={`break-words text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white sm:text-[28px] ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:text-xl" : ""}`}>{value}</p>
-          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{sub}</p>
+          {sub && <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{sub}</p>}
           {detail && <p className="mt-2 break-words text-[11px] leading-snug tabular-nums text-ink-soft dark:text-carbon-300">{detail}</p>}
         </div>
         {secondaryTrend ? (
           <div className={`grid w-[42%] min-w-20 max-w-36 shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 text-[10px] text-ink-mute dark:text-carbon-400 ${compactInAdvisorLayout ? "xl:[@container(min-width:1040px)]:w-full xl:[@container(min-width:1040px)]:max-w-none" : ""}`}>
             <span aria-hidden="true">Bs</span>
-            <MetricSparkline values={trend.values} id={kind} label="bolivianos" compact />
+            <MetricSparkline values={trend.values} id={kind} label="bolivianos" compact fillWidth={compactInAdvisorLayout} />
             <span aria-hidden="true">USD</span>
-            <MetricSparkline values={secondaryTrend.values} id={`${kind}-usd`} label="dólares" compact />
+            <MetricSparkline values={secondaryTrend} id={`${kind}-usd`} label="dólares" compact fillWidth={compactInAdvisorLayout} />
           </div>
-        ) : <MetricSparkline values={trend.values} id={kind} />}
+        ) : <MetricSparkline values={trend.values} id={kind} fillWidth={compactInAdvisorLayout} />}
       </div>
     </section>
   );

@@ -89,14 +89,13 @@ function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract
   return (
     <section aria-label="Indicadores del asesor" className="grid min-w-0 gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 dark:border-carbon-800 dark:bg-carbon-950/50 sm:grid-cols-2 xl:[@container(min-width:1040px)]:grid-cols-3">
       <MetricCard
-        label="Monto total de cierres aprobados"
+        label="Total Cierres"
         value={`Bs. ${amountFormatter.format(commissionTotals.BOB)}`}
-        sub="Tu comisión acumulada por moneda"
         detail={`USD ${amountFormatter.format(commissionTotals.USD)}`}
         kind="money"
         compactInAdvisorLayout
         trend={trend(monthlyCommissions.map((amount) => amount.BOB))}
-        secondaryTrend={trend(monthlyCommissions.map((amount) => amount.USD))}
+        secondaryTrend={monthlyCommissions.map((amount) => amount.USD)}
       />
       <MetricCard label="Contratos creados" value={contracts.length} sub="Total de contratos creados por ti" kind="documents" trend={trend(monthlyCounts(createdMonths))} compactInAdvisorLayout />
       <MetricCard label="Pendientes de revisión" value={pending.length} sub="Según el mes del último envío a revisión" kind="review" trend={trend(monthlyCounts(pendingMonths))} inverseTrend compactInAdvisorLayout />
