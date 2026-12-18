@@ -49,6 +49,80 @@
 }
 
 
+@property --dashboard-border-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.dashboard-panel-effects .panel:not(:has(.panel)) {
+  position: relative;
+  --dashboard-glow-gold: #a28d5b;
+  --dashboard-glow-champagne: #e3d4a8;
+  --dashboard-panel-shadow: 0 12px 28px rgb(61 57 53 / 16%), 0 0 14px rgb(190 175 135 / 22%);
+}
+
+html.dark .dashboard-panel-effects .panel:not(:has(.panel)) {
+  --dashboard-glow-gold: #beaf87;
+  --dashboard-glow-champagne: #fff0bd;
+  --dashboard-panel-shadow: 0 12px 28px rgb(0 0 0 / 48%), 0 0 18px rgb(190 175 135 / 23%);
+}
+
+.dashboard-panel-effects .panel:not(:has(.panel))::after {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  content: "";
+  opacity: 0;
+  background: conic-gradient(
+    from var(--dashboard-border-angle),
+    transparent 0% 14%,
+    var(--dashboard-glow-gold) 23%,
+    transparent 34% 62%,
+    var(--dashboard-glow-champagne) 73%,
+    transparent 86%
+  );
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.dashboard-panel-effects .panel:not(:has(.panel)):has(:focus-visible) {
+  border-color: var(--dashboard-glow-gold);
+  box-shadow: var(--dashboard-panel-shadow);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dashboard-panel-effects .panel:not(:has(.panel)):hover {
+    z-index: 1;
+    border-color: var(--dashboard-glow-gold);
+    box-shadow: var(--dashboard-panel-shadow);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .dashboard-panel-effects .panel:not(:has(.panel)) {
+    transition: transform 180ms ease-out, box-shadow 180ms ease-out, border-color 180ms ease-out;
+  }
+
+  .dashboard-panel-effects .panel:not(:has(.panel)):hover {
+    transform: translateY(-3px);
+  }
+
+  @supports (mask-composite: exclude) {
+    .dashboard-panel-effects .panel:not(:has(.panel)):hover::after {
+      opacity: 1;
+      animation: dashboard-border-orbit 3.2s linear infinite;
+    }
+  }
+}
+
+@keyframes dashboard-border-orbit {
+  to { --dashboard-border-angle: 360deg; }
+}
+
 @media (max-width: 420px) {
   .flatpickr-calendar:not(.inline):not(.static) {
     width: calc(100vw - 24px) !important;

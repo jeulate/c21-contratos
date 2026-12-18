@@ -194,7 +194,7 @@ export function PlatformAdminDashboard({ offices, adminName, activities }: { off
   const pendingClosures = offices.reduce((sum, office) => sum + office.pendingClosures, 0);
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="dashboard-panel-effects space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold-700 dark:text-gold-300">Administración global</p>
