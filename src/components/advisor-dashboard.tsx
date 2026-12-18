@@ -144,7 +144,7 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
   );
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="dashboard-panel-effects space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-700 dark:text-gold-300">Century 21 · gestión</p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormState } from "react-dom";
 import { saveClosureOfficeSettingsAction, type FormState } from "@/app/actions";
 import { CorporateSelect } from "@/components/corporate-select";
@@ -12,7 +12,18 @@ const blankGroup = (type: ClosureGroup["type"]): ClosureGroup => ({ id: crypto.r
 
 export function ClosureSettingsForm({ initial, advisors }: { initial: ClosureOfficeSettings; advisors: Advisor[] }) {
   const [settings, setSettings] = useState(initial);
+  const leaderOptions = [
+    { value: "", label: "Sin asignar" },
+    ...advisors.filter((advisor) => advisor.active).map((advisor) => ({ value: advisor.username, label: advisor.name })),
+  ];
   const [editingCategory, setEditingCategory] = useState<ClosureCategory | null>(null);
+  const [pendingGroup, setPendingGroup] = useState<ClosureGroup | null>(null);
+  const groupStatusDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = groupStatusDialog.current;
+    if (pendingGroup && dialog && !dialog.open) dialog.showModal();
+  }, [pendingGroup]);
+
   const [state, action] = useFormState<FormState, FormData>(saveClosureOfficeSettingsAction, {});
   const updateCategory = (id: string, patch: Partial<ClosureCategory>) => setSettings((current) => ({ ...current, categories: current.categories.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   const updateGroup = (id: string, patch: Partial<ClosureGroup>) => setSettings((current) => ({ ...current, groups: current.groups.map((item) => item.id === id ? { ...item, ...patch } : item) }));
@@ -100,8 +111,23 @@ export function ClosureSettingsForm({ initial, advisors }: { initial: ClosureOff
       </div>
       <div className="space-y-3 p-5">{settings.groups.map((group) => <div key={group.id} className="grid gap-3 rounded-xl border border-stone-200 p-4 dark:border-carbon-700 sm:grid-cols-[minmax(150px,1fr)_minmax(180px,1fr)_auto_auto]">
         <label><span className="label">{group.type === "TEAM" ? "Nombre del Team" : "Nombre de Triple 21"}</span><input className="input" required maxLength={80} value={group.name} onChange={(event) => updateGroup(group.id, { name: event.target.value })} placeholder={group.type === "TEAM" ? "Ej.: Fénix" : "Ej.: Equipo Atlas"} /></label>
-        <div>{group.type === "TEAM" && <><span className="label">Team Leader</span><CorporateSelect id={`closure-team-leader-${group.id}`} value={group.leaderUsername ?? ""} options={advisors.filter((advisor) => advisor.active !== false).map((advisor) => ({ value: advisor.username, label: advisor.name }))} placeholder="Selecciona asesor" searchable searchPlaceholder="Buscar asesor…" onValueChange={(value) => updateGroup(group.id, { leaderUsername: value })} /></>}</div>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={group.active} onChange={(event) => updateGroup(group.id, { active: event.target.checked })} /> Activo</label>
+        <div>
+          <span className="label">{group.type === "TEAM" ? "Team Leader" : "Capitán de Triple 21"}</span>
+          <CorporateSelect
+            id={`closure-group-leader-${group.id}`}
+            value={group.leaderUsername ?? ""}
+            options={leaderOptions}
+            placeholder="Selecciona asesor"
+            searchable
+            searchPlaceholder="Buscar asesor…"
+            onValueChange={(value) => updateGroup(group.id, { leaderUsername: value || undefined })}
+          />
+        </div>
+        <label className="flex w-fit cursor-pointer items-center gap-2 self-end pb-2 text-sm text-ink-soft dark:text-carbon-300">
+          <span>{group.active ? "Activo" : "Inactivo"}</span>
+          <input className="peer sr-only" type="checkbox" role="switch" checked={group.active} aria-label={`Estado de ${group.name.trim() || (group.type === "TEAM" ? "Team" : "Triple 21")}`} onChange={() => setPendingGroup(group)} />
+          <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-stone-300 transition peer-checked:bg-gold-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold-600 dark:bg-carbon-700 after:absolute after:left-1 after:top-1 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
+        </label>
         <button type="button" disabled={advisors.some((advisor) => advisor.teamId === group.id || advisor.triple21GroupId === group.id)} title={advisors.some((advisor) => advisor.teamId === group.id || advisor.triple21GroupId === group.id) ? "Reasigna primero a los asesores de esta agrupación." : "Quitar agrupación"} className="self-end rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40" onClick={() => setSettings((current) => ({ ...current, groups: current.groups.filter((item) => item.id !== group.id) }))}>Quitar</button>
       </div>)}{!settings.groups.length && <p className="text-sm text-ink-mute dark:text-carbon-400">Puedes dejar los equipos vacíos y configurarlos más adelante.</p>}</div>
     </section>
@@ -113,5 +139,30 @@ export function ClosureSettingsForm({ initial, advisors }: { initial: ClosureOff
       </div>
     </section>
     <div className="flex flex-wrap items-center gap-3"><button type="submit" className="btn">Guardar configuración</button>{state.ok && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{state.ok}</p>}{state.error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{state.error}</p>}</div>
+    {pendingGroup && (
+      <dialog
+        ref={groupStatusDialog}
+        onClose={() => setPendingGroup(null)}
+        aria-labelledby="closure-group-status-title"
+        aria-describedby="closure-group-status-description"
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 text-ink shadow-2xl backdrop:bg-black/60 dark:border-carbon-700 dark:bg-carbon-950 dark:text-white"
+      >
+        <h3 id="closure-group-status-title" className="text-lg font-semibold">
+          {pendingGroup.active ? "¿Desactivar" : "¿Activar"} {pendingGroup.name.trim() || (pendingGroup.type === "TEAM" ? "Team" : "Triple 21")}?
+        </h3>
+        <p id="closure-group-status-description" className="mt-2 text-sm text-ink-mute dark:text-carbon-400">
+          El cambio se aplicará al presionar Guardar configuración.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <button type="button" autoFocus className="btn-ghost" onClick={() => groupStatusDialog.current?.close()}>Cancelar</button>
+          <button type="button" className="btn" onClick={() => {
+            updateGroup(pendingGroup.id, { active: !pendingGroup.active });
+            groupStatusDialog.current?.close();
+          }}>
+            {pendingGroup.active ? "Desactivar" : "Activar"}
+          </button>
+        </div>
+      </dialog>
+    )}
   </form>;
 }
