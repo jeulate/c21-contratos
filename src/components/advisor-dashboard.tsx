@@ -87,7 +87,7 @@ function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract
   const trend = (values: number[]) => ({ values, change: monthChange(values) });
 
   return (
-    <section aria-label="Indicadores del asesor" className="grid min-w-0 gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 dark:border-carbon-800 dark:bg-carbon-950/50 sm:grid-cols-2">
+    <section aria-label="Indicadores del asesor" className="grid min-w-0 gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 dark:border-carbon-800 dark:bg-carbon-950/50 sm:grid-cols-2 xl:[@container(min-width:1040px)]:grid-cols-3">
       <MetricCard
         label="Monto total de cierres aprobados"
         value={`Bs. ${amountFormatter.format(commissionTotals.BOB)}`}
@@ -108,7 +108,8 @@ function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract
         ]}
         description="Estado actual de tus contratos en esta oficina"
         labels={{ firmado: "Aprobados", anulado: "Anulados", observado: "Observados" }}
-        className={metricCardClassName}
+        className={`${metricCardClassName} xl:[@container(min-width:1040px)]:col-span-full xl:[@container(min-width:1040px)]:min-h-0`}
+        compactInAdvisorLayout
         icon={<span className="mt-0.5 shrink-0 text-gold-700 dark:text-gold-300"><MetricIcon kind="chart" /></span>}
       />
     </section>
