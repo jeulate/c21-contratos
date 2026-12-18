@@ -1,4 +1,4 @@
-import type { ClosureType } from "@/lib/closures";
+import type { Closure, ClosureType } from "@/lib/closures";
 import type { ClosureCategory } from "@/lib/closure-settings";
 
 export type ClosureCommission = {
@@ -57,4 +57,16 @@ export function calculateClosureCommission({ amount, transactionType, sameAdviso
     calculationType: "INDIVIDUAL", teamOfficePercent: 0,
     teamLeaderPercent: 0, teamLeaderPayment: 0,
   };
+}
+
+export function totalApprovedAdvisorCommissions(closures: readonly Pick<Closure, "status" | "transactionCurrency" | "exchangeRate" | "advisorPayment">[]) {
+  const totals = { BOB: 0, USD: 0 };
+  for (const closure of closures) {
+    if (closure.status !== "verificado") continue;
+    // Earlier records only kept the exchange rate. BOB declarations used 1.
+    const currency = closure.transactionCurrency ?? (closure.exchangeRate > 0 && closure.exchangeRate !== 1 ? "USD" : "BOB");
+    const amount = currency === "USD" ? closure.advisorPayment / closure.exchangeRate : closure.advisorPayment;
+    if (Number.isFinite(amount)) totals[currency] += Math.round(round2(amount) * 100);
+  }
+  return { BOB: totals.BOB / 100, USD: totals.USD / 100 };
 }
