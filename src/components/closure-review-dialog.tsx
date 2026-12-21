@@ -58,7 +58,7 @@ export function ClosureReviewDialog({ action, reference, reason, onReasonChange,
 
   return <dialog ref={dialog} aria-labelledby="closure-review-title" aria-describedby="closure-review-description"
     onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}
-    className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-0 text-ink shadow-2xl backdrop:bg-black/60 dark:border-carbon-700 dark:bg-carbon-900 dark:text-carbon-100">
+    className="modal-native m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-0 text-ink shadow-2xl backdrop:bg-black/60 dark:border-carbon-700 dark:bg-carbon-900 dark:text-carbon-100">
     <form onSubmit={(event) => { event.preventDefault(); if (!pending && (!needsReason || reason.trim())) onConfirm(); }}>
       <div className="p-6">
         <div className={`mb-4 inline-flex rounded-xl px-3 py-1.5 text-xs font-semibold ${content.accent}`}>Revisión administrativa</div>

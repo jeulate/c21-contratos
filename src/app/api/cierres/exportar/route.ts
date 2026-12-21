@@ -3,13 +3,17 @@ import { getSession, withSessionTenant } from "@/lib/auth";
 import { getOffice, listOffices } from "@/lib/offices";
 import { listClosures } from "@/lib/closures";
 import { runWithTenantContext } from "@/lib/redis";
+import { filterClosures, readClosureFilters } from "@/lib/closure-filters";
 import { buildClosureXlsx } from "@/lib/closure-xlsx";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getSession();
   if (!session || !["admin", "administrativo"].includes(session.role)) return new NextResponse("No autorizado", { status: 403 });
+
+  const filters = readClosureFilters(new URL(request.url).searchParams);
+  if (!filters) return new NextResponse("Estado o periodo de exportación inválido.", { status: 400 });
 
   let closures;
   let offices: Record<string, string>;
@@ -26,7 +30,7 @@ export async function GET() {
     offices = { [office.id]: office.name };
   }
 
-  const workbook = buildClosureXlsx([...closures].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), offices);
+  const workbook = buildClosureXlsx(filterClosures(closures, filters).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), offices);
   return new NextResponse(Uint8Array.from(workbook).buffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -102,7 +103,7 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
           );
         })}
       </ul>
-      {activeEvidence && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setActiveIndex(null); }} className="fixed inset-0 z-[100] flex flex-col bg-black/95 p-3 text-white backdrop-blur-sm sm:p-5">
+      {activeEvidence && <ModalViewport role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setActiveIndex(null); }} className="fixed inset-0 z-[100] flex flex-col bg-black/95 p-3 text-white backdrop-blur-sm sm:p-5">
         <div role="dialog" aria-modal="true" aria-label={`Vista ampliada de ${activeEvidence.fileName}`} className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3">
             <div className="min-w-0">
@@ -141,8 +142,8 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
             {evidencias.length > 1 && <button type="button" onClick={() => { setActiveIndex((activeIndex! + 1) % evidencias.length); setZoom(1); }} aria-label="Archivo siguiente" className="absolute right-2 z-10 rounded-full bg-black/60 px-4 py-3 text-xl hover:bg-black/80 sm:right-4">›</button>}
           </div>
         </div>
-      </div>}
-      {replacementTarget && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !requestingReplacement) setReplacementTarget(null); }} className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4">
+      </ModalViewport>}
+      {replacementTarget && <ModalViewport role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !requestingReplacement) setReplacementTarget(null); }} className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4">
         <section role="dialog" aria-modal="true" aria-labelledby="signed-evidence-replacement-title" className="w-full max-w-md rounded-2xl border border-stone-300 bg-white p-6 text-ink shadow-2xl dark:border-carbon-700 dark:bg-carbon-900 dark:text-white">
           <h2 id="signed-evidence-replacement-title" className="text-base font-bold">Solicitar reemplazo de fotografía</h2>
           <p className="mt-2 text-sm text-ink-soft dark:text-carbon-200">Se retirará «{replacementTarget.fileName}», se habilitará una nueva carga y se notificará al asesor para que adjunte otra imagen.</p>
@@ -152,7 +153,7 @@ export function ContractEvidenceGallery({ contractId, evidencias, title = "Docum
             <button type="button" className="btn" disabled={requestingReplacement} onClick={() => void confirmReplacement()}>{requestingReplacement ? "Procesando…" : "Retirar y notificar"}</button>
           </div>
         </section>
-      </div>}
+      </ModalViewport>}
     </section>
   );
 }

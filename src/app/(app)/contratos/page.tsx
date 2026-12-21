@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireSession, isStaff, withSessionTenant } from "@/lib/auth";
 import { listContracts, listReadSignedContractNotifications } from "@/lib/contracts";
 import { TEMPLATE_CONTRACT_TYPES, STATES, typeLabel } from "@/lib/contract-types";
+import { contractListParams, selectContractList, validContractListPeriod, type ContractListFilters } from "@/lib/contract-list-filters";
+import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
 import { CorporateSelect } from "@/components/corporate-select";
 import { StateBadge } from "@/components/badge";
 import { AdvisorObservationNotifications } from "@/components/advisor-observation-notifications";
@@ -9,7 +11,7 @@ import { AdvisorSignedContractNotifications } from "@/components/advisor-signed-
 
 const pageSizeOptions = [10, 20, 50, 100];
 
-export default async function ContratosPage({ searchParams }: { searchParams: Promise<{ q?: string; tipo?: string; estado?: string; page?: string; perPage?: string }> }) {
+export default async function ContratosPage({ searchParams }: { searchParams: Promise<ContractListFilters & { page?: string; perPage?: string }> }) {
   const s = await requireSession();
   return withSessionTenant(s, async () => {
   const filters = await searchParams;
@@ -17,7 +19,6 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
   const all = await listContracts(staff ? undefined : { asesor: s.username });
   const readSignedNotifications = s.role === "asesor" ? await listReadSignedContractNotifications(s.username) : [];
   const observedCount = s.role === "asesor" ? all.filter((contract) => contract.estado === "observado").length : 0;
-  const q = filters.q?.toLowerCase().trim();
   const selectedType = TEMPLATE_CONTRACT_TYPES.some((type) => type.id === filters.tipo) ? filters.tipo : "";
   const typeOptions = [
     { value: "", label: "Todos los tipos" },
@@ -27,12 +28,18 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
     { value: "", label: "Todos los estados" },
     ...STATES.map((state) => ({ value: state.id, label: state.label })),
   ];
-  const rows = all.filter(
-    (c) =>
-      (!selectedType || c.tipo === selectedType) &&
-      (!filters.estado || c.estado === filters.estado) &&
-      (!q || [c.cliente, c.propiedad, c.id, c.asesorNombre].some((v) => v.toLowerCase().includes(q))),
-  );
+  const validPeriod = validContractListPeriod(filters.from, filters.to);
+  const appliedFilters = {
+    q: filters.q,
+    tipo: selectedType,
+    estado: STATES.some((state) => state.id === filters.estado) ? filters.estado : "",
+    from: validPeriod ? filters.from : "",
+    to: validPeriod ? filters.to : "",
+  };
+  const rows = validPeriod ? selectContractList(all, appliedFilters) : [];
+  const exportParams = contractListParams(appliedFilters);
+  exportParams.set("format", "xlsx");
+  exportParams.set("report", "contracts");
   const requestedPageSize = Number(filters.perPage);
   const pageSize = pageSizeOptions.includes(requestedPageSize) ? requestedPageSize : 10;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -42,14 +49,14 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
   const firstVisible = rows.length ? (currentPage - 1) * pageSize + 1 : 0;
   const lastVisible = Math.min(currentPage * pageSize, rows.length);
   const pageHref = (page: number) => {
-    const params = new URLSearchParams();
-    if (filters.q?.trim()) params.set("q", filters.q.trim());
-    if (selectedType) params.set("tipo", selectedType);
-    if (filters.estado) params.set("estado", filters.estado);
+    const params = contractListParams(appliedFilters);
     params.set("perPage", String(pageSize));
     params.set("page", String(page));
     return `/contratos?${params.toString()}`;
   };
+
+  const clearPeriodParams = contractListParams({ ...appliedFilters, from: "", to: "" });
+  clearPeriodParams.set("perPage", String(pageSize));
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -62,9 +69,9 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
       </section>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          {staff && <a href="/api/export" className="btn-ghost gap-2">
+          {staff && validPeriod && <a href={`/api/export?${exportParams}`} className="btn-export-excel">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></svg>
-            Exportar CSV
+            Exportar a Excel
           </a>}
           {s.role !== "legal" && <Link href="/contratos/nuevo" className="btn gap-2">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m-7-7h14" /></svg>
@@ -76,24 +83,34 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
       <AdvisorObservationNotifications contracts={all} isAdvisor={s.role === "asesor"} />
       <AdvisorSignedContractNotifications contracts={all} isAdvisor={s.role === "asesor"} readContractIds={readSignedNotifications} />
 
-      <form className="panel grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(220px,1fr)_minmax(170px,220px)_minmax(160px,200px)_auto] xl:items-end">
+      <form className="panel min-w-0">
         <input type="hidden" name="perPage" value={pageSize} />
-        <div>
-          <label className="label" htmlFor="q">Buscar</label>
-          <input id="q" name="q" defaultValue={filters.q} placeholder="Cliente, propiedad o código" className="input" />
+        <div className="border-b border-stone-200 p-4 dark:border-carbon-800 sm:px-5">
+          <div className="flex flex-wrap items-end gap-3">
+            <DashboardDateRangePicker from={appliedFilters.from ?? ""} to={appliedFilters.to ?? ""} allowEmpty />
+            {(filters.from || filters.to) && <Link href={`/contratos?${clearPeriodParams}`} className="btn-secondary min-h-[42px]">Quitar periodo</Link>}
+          </div>
+          <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">El periodo usa la fecha del contrato.</p>
+          {!validPeriod && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">Selecciona un periodo válido.</p>}
         </div>
-        <div>
-          <label className="label" htmlFor="tipo">Tipo de contrato</label>
-          <CorporateSelect id="tipo" name="tipo" defaultValue={selectedType} options={typeOptions} />
+        <div className="grid items-start gap-3 p-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-[minmax(220px,1fr)_minmax(170px,220px)_minmax(160px,200px)_auto] xl:items-end">
+          <div className="min-w-0 sm:col-span-2 xl:col-span-1">
+            <label className="label" htmlFor="q">Buscar</label>
+            <input id="q" name="q" defaultValue={filters.q} placeholder="Cliente, propiedad o código" className="input" />
+          </div>
+          <div className="min-w-0">
+            <label className="label" htmlFor="tipo">Tipo de contrato</label>
+            <CorporateSelect id="tipo" name="tipo" defaultValue={selectedType} options={typeOptions} menuClassName="max-sm:static max-sm:mt-2" />
+          </div>
+          <div className="min-w-0">
+            <label className="label" htmlFor="estado">Estado</label>
+            <CorporateSelect id="estado" name="estado" defaultValue={appliedFilters.estado ?? ""} options={stateOptions} menuClassName="max-sm:static max-sm:mt-2" />
+          </div>
+          <button type="submit" className="btn-ghost min-h-11 justify-self-start gap-2 sm:col-span-2 xl:col-span-1">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>
+            Filtrar
+          </button>
         </div>
-        <div>
-          <label className="label" htmlFor="estado">Estado</label>
-          <CorporateSelect id="estado" name="estado" defaultValue={filters.estado ?? ""} options={stateOptions} />
-        </div>
-        <button className="btn-ghost h-[42px] gap-2 sm:col-span-2 xl:col-span-1">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" /></svg>
-          Filtrar
-        </button>
       </form>
 
       <section className="panel overflow-hidden">
@@ -154,7 +171,9 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
           <form action="/contratos" method="get" className="flex flex-wrap items-center gap-2">
             {filters.q?.trim() && <input type="hidden" name="q" value={filters.q.trim()} />}
             {selectedType && <input type="hidden" name="tipo" value={selectedType} />}
-            {filters.estado && <input type="hidden" name="estado" value={filters.estado} />}
+            {appliedFilters.estado && <input type="hidden" name="estado" value={appliedFilters.estado} />}
+            {appliedFilters.from && <input type="hidden" name="from" value={appliedFilters.from} />}
+            {appliedFilters.to && <input type="hidden" name="to" value={appliedFilters.to} />}
             <label htmlFor="perPage" className="text-xs text-ink-mute dark:text-carbon-400">Filas por página</label>
             <div className="w-24">
               <CorporateSelect id="perPage" name="perPage" defaultValue={String(pageSize)} options={pageSizeOptions.map((size) => ({ value: String(size), label: String(size) }))} menuPlacement="top" triggerClassName="min-h-10 h-10 px-3" />

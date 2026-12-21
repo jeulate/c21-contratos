@@ -10,13 +10,14 @@ import { SessionActivityMonitor } from "@/components/session-activity-monitor";
 
 type AppLink = { href: string; label: string; icon: "dashboard" | "contracts" | "users" | "new" | "closures"; group?: string };
 
-function Icon({ name, className = "h-5 w-5" }: { name: AppLink["icon"] | "menu" | "logout" | "chevron" | "collapse"; className?: string }) {
+function Icon({ name, className = "h-5 w-5" }: { name: AppLink["icon"] | "home" | "menu" | "logout" | "chevron" | "collapse"; className?: string }) {
   const paths: Record<string, React.ReactNode> = {
     dashboard: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
     contracts: <><path d="M7 3.75h7l4 4v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.5A1.75 1.75 0 0 1 5 20.25V5.5a1.75 1.75 0 0 1 2-1.75Z" /><path d="M14 4v4h4M8.5 13h7m-7 3.5h7" /></>,
     users: <><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20" /><circle cx="9.5" cy="7" r="3.5" /><path d="M17 11a3.5 3.5 0 0 0 0-7m4 16v-1.5a4 4 0 0 0-3-3.87" /></>,
     new: <><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M12 8v8m-4-4h8" /></>,
     closures: <><path d="M18.12 14.378a1.26 1.26 0 0 0-1.26-1.26h-.66a1.44 1.44 0 0 0-1.44 1.44v.254c0 .6.372 1.138.934 1.348l1.492.56c.562.21.934.748.934 1.348v.255a1.44 1.44 0 0 1-1.44 1.44h-.66a1.26 1.26 0 0 1-1.26-1.26m1.68 1.26v1.117m0-8.88v1.118m-6.435 6.802h-3.83a1.44 1.44 0 0 1-1.44-1.44v-1.259a4.32 4.32 0 0 1 4.32-4.32h.976m5.419-6.33a3.45 3.45 0 1 1-6.902 0 3.45 3.45 0 0 1 6.902 0Z" /></>,
+    home: <><path d="m3 10 9-7 9 7M5 9v11h14V9" /><path d="M10 20v-6h4v6" /></>,
     menu: <><path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" /></>,
     logout: <><path strokeLinecap="round" strokeLinejoin="round" d="M10 17l5-5-5-5m5 5H3" /><path strokeLinecap="round" d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /></>,
     chevron: <path strokeLinecap="round" strokeLinejoin="round" d="m9 18 6-6-6-6" />,
@@ -75,7 +76,9 @@ export function AppShell({
     Cierres: pathname.startsWith("/cierres"),
   }));
   const advisorPageNames: Record<string, string> = { "/dashboard": "Panel", "/contratos": "Mis Contratos", "/perfil": "Mi Perfil" };
-  const pageTitle = (user.role === "asesor" ? advisorPageNames[pathname] : undefined) ?? pageName[pathname] ?? (pathname.startsWith("/contratos/") ? "Detalle de contrato" : pathname.startsWith("/plantillas/") ? "Plantilla legal" : "C21 Contratos");
+  const pageTitle = (user.role === "asesor" ? advisorPageNames[pathname] : undefined) ?? pageName[pathname] ?? (pathname.startsWith("/contratos/") ? "Detalle de contrato" : pathname.startsWith("/cierres/") ? "Detalle de cierre" : pathname.startsWith("/plantillas/") ? "Plantilla legal" : "C21 Contratos");
+  const parentHref = ["/contratos", "/cierres", "/plantillas"].find((route) => pathname.startsWith(`${route}/`));
+  const parentLabel = parentHref && (links.find((link) => link.href === parentHref)?.label ?? pageName[parentHref]);
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 
   return (
@@ -136,13 +139,39 @@ export function AppShell({
 
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b border-stone-200 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8 dark:border-carbon-800 dark:bg-carbon-900/95">
-          <button onClick={() => setMobileOpen(true)} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 text-ink-soft hover:bg-stone-50 dark:border-carbon-700 dark:text-carbon-300 dark:hover:bg-carbon-800 lg:hidden" aria-label="Abrir menú">
+          <button onClick={() => setMobileOpen(true)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-200 text-ink-soft hover:bg-stone-50 dark:border-carbon-700 dark:text-carbon-300 dark:hover:bg-carbon-800 lg:hidden" aria-label="Abrir menú">
             <Icon name="menu" />
           </button>
-          <div className="hidden items-center gap-2 text-sm text-ink-mute sm:flex dark:text-carbon-500">
-            <span>Workspace</span><Icon name="chevron" className="h-4 w-4" /><span className="font-semibold text-ink dark:text-carbon-100">{pageTitle}</span>
-          </div>
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <nav aria-label="Miga de pan" className="min-w-0 text-xs text-ink-mute sm:text-sm dark:text-carbon-400">
+            <ol className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <li className="shrink-0">
+                {pathname === "/dashboard" ? (
+                  <span aria-current="page" className="inline-flex items-center gap-1.5 font-semibold text-ink dark:text-carbon-100">
+                    <Icon name="home" className="h-4 w-4" />
+                    <span className="sr-only sm:not-sr-only">{pageTitle}</span>
+                  </span>
+                ) : (
+                  <Link href="/dashboard" className="inline-flex items-center gap-1.5 rounded-sm hover:text-gold-700 dark:hover:text-gold-300">
+                    <Icon name="home" className="h-4 w-4" />
+                    <span className="sr-only sm:not-sr-only">Inicio</span>
+                  </Link>
+                )}
+              </li>
+              {parentHref && parentLabel && (
+                <li className="hidden min-w-0 items-center gap-2 sm:flex">
+                  <Icon name="chevron" className="h-3.5 w-3.5 shrink-0" />
+                  <Link href={parentHref} className="truncate rounded-sm hover:text-gold-700 dark:hover:text-gold-300">{parentLabel}</Link>
+                </li>
+              )}
+              {pathname !== "/dashboard" && (
+                <li aria-current="page" className="flex min-w-0 items-center gap-1.5 font-semibold text-ink dark:text-carbon-100">
+                  <Icon name="chevron" className="h-3.5 w-3.5 shrink-0 text-ink-mute dark:text-carbon-400" />
+                  <span className="truncate">{pageTitle}</span>
+                </li>
+              )}
+            </ol>
+          </nav>
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeToggle />
             <span className="hidden h-8 w-px bg-stone-200 sm:block dark:bg-carbon-700" />
             <div className="hidden text-right sm:block">
@@ -161,7 +190,7 @@ export function AppShell({
         </header>
 
         <main className={`mx-auto w-full px-4 py-6 sm:px-6 sm:py-8 ${pathname.startsWith("/plantillas/") ? "max-w-none lg:px-6 lg:py-6" : "max-w-[1600px] lg:px-8 lg:py-9"}`}>
-          {!((user.platformAdmin && pathname === "/dashboard") || (user.role === "asesor" && (pathname === "/dashboard" || pathname === "/cierres"))) && (
+          {pathname !== "/cierres/asesores" && pathname !== "/cierres/configuracion" && !((user.platformAdmin && pathname === "/dashboard") || (user.role === "asesor" && (pathname === "/dashboard" || pathname === "/cierres"))) && (
             <div className="mb-6 sm:mb-8">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold-700 dark:text-gold-300">Century 21 · Gestión</p>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-white sm:text-[28px]">{pageTitle}</h1>

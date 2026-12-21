@@ -7,9 +7,10 @@ import { Spanish } from "flatpickr/dist/l10n/es.js";
 type DashboardDateRangePickerProps = {
   from: string;
   to: string;
+  allowEmpty?: boolean;
 };
 
-export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerProps) {
+export function DashboardDateRangePicker({ from, to, allowEmpty = false }: DashboardDateRangePickerProps) {
   const dateInputRef = useRef<HTMLInputElement>(null);
   const fromInputRef = useRef<HTMLInputElement>(null);
   const toInputRef = useRef<HTMLInputElement>(null);
@@ -26,8 +27,8 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
       dateFormat: "d/m/Y",
       ariaDateFormat: "d/m/Y",
       defaultDate: [
-        new Date(`${from}T12:00:00`),
-        new Date(`${to}T12:00:00`),
+        ...(from ? [new Date(`${from}T12:00:00`)] : []),
+        ...(to ? [new Date(`${to}T12:00:00`)] : []),
       ],
       monthSelectorType: "static",
       static: false,
@@ -63,7 +64,7 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
         calendar.style.top = `${top}px`;
       },
       onReady: (_dates, _dateString, instance) => {
-        instance.jumpToDate(new Date(`${to}T12:00:00`));
+        if (to) instance.jumpToDate(new Date(`${to}T12:00:00`));
 
         const monthControls = [
           { selector: ".flatpickr-prev-month", delta: -1, label: "Mes anterior" },
@@ -108,7 +109,7 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
     });
 
     const validateRange = (event: Event) => {
-      if (picker.selectedDates.length === 2) {
+      if (picker.selectedDates.length === 2 || (allowEmpty && picker.selectedDates.length === 0)) {
         dateInput.setCustomValidity("");
         return;
       }
@@ -125,7 +126,7 @@ export function DashboardDateRangePicker({ from, to }: DashboardDateRangePickerP
       monthNavigationCleanup.forEach((cleanup) => cleanup());
       picker.destroy();
     };
-  }, [from, to]);
+  }, [from, to, allowEmpty]);
 
   return (
     <>

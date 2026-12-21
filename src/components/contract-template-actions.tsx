@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import { useFormState } from "react-dom";
 import { useState } from "react";
 import { activateContractTemplateAction, deleteContractTemplateAction, uploadContractTemplateAction, FormState } from "@/app/actions";
@@ -67,7 +68,7 @@ export function DeleteTemplateForm({ id, version, compact = false, fileName }: {
         {compact ? "Eliminar" : "Eliminar versión"}
       </button>
       {open && (
-        <div
+        <ModalViewport
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           role="presentation"
           onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
@@ -101,7 +102,7 @@ export function DeleteTemplateForm({ id, version, compact = false, fileName }: {
               </div>
             </form>
           </section>
-        </div>
+        </ModalViewport>
       )}
     </>
   );

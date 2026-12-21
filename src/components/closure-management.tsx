@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -7,11 +8,23 @@ import Image from "next/image";
 import { changeOfficeClosureStatus, markClosureReviewNotificationReadAction, submitObservedClosureCorrection, updateClosureContactDetailsAction } from "@/app/actions";
 import type { FormState } from "@/app/actions";
 import type { Closure, ClosureStatus } from "@/lib/closures";
+import { CorporateSelect } from "@/components/corporate-select";
+import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
+import { filterClosures, readClosureDateRange, type ClosureDateRange } from "@/lib/closure-filters";
 import { ClosureReviewDialog, type ClosureReviewAction } from "@/components/closure-review-dialog";
 import { closureReferenceCode } from "@/lib/closure-presentation";
 import { compressBrowserImageToWebp } from "@/lib/compress-browser-image";
 
 const statusLabels: Record<ClosureStatus, string> = { pendiente_revision: "Pendiente", observado: "Observado", verificado: "Verificado", rechazado: "Rechazado", anulado: "Anulado" };
+const closureStatusOptions: { value: "todos" | ClosureStatus; label: string }[] = [
+  { value: "todos", label: "Todos los estados" },
+  { value: "pendiente_revision", label: "Pendientes" },
+  { value: "observado", label: "Observados" },
+  { value: "verificado", label: "Verificados" },
+  { value: "rechazado", label: "Rechazados" },
+  { value: "anulado", label: "Anulados" },
+];
+const closurePageSizeOptions = [10, 20, 50].map((size) => ({ value: String(size), label: String(size) }));
 const statusStyles: Record<ClosureStatus, string> = {
   pendiente_revision: "bg-gold-100 text-gold-900 dark:bg-gold-500/15 dark:text-gold-200",
   observado: "bg-orange-100 text-orange-900 dark:bg-orange-500/15 dark:text-orange-200",
@@ -39,6 +52,8 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
   const [selectedId, setSelectedId] = useState(closures[0]?.id ?? "");
   const [filter, setFilter] = useState<"todos" | ClosureStatus>("todos");
   const [search, setSearch] = useState("");
+  const [dateRange, setDateRange] = useState<ClosureDateRange>();
+  const [dateError, setDateError] = useState("");
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [reviewAction, setReviewAction] = useState<ClosureReviewAction | null>(null);
@@ -57,17 +72,28 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
   const [zoomTarget, setZoomTarget] = useState<ZoomTarget>(null);
   const [zoom, setZoom] = useState(1);
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("es");
-    return closures.filter((item) => {
-      if (filter !== "todos" && item.status !== filter) return false;
-      if (!query) return true;
-      return [closureReferenceCode(item.id), item.propertyId, item.propertyAddress, item.captadorName, item.colocadorName, item.registeredByName, item.transactionType]
-        .some((value) => value?.toLocaleLowerCase("es").includes(query));
-    });
-  }, [closures, filter, search]);
+  const filtered = useMemo(
+    () => filterClosures(closures, { status: filter, search, range: dateRange }),
+    [closures, filter, search, dateRange],
+  );
+
+  const applyDateRange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!event.currentTarget.checkValidity()) return;
+    const data = new FormData(event.currentTarget);
+    const range = readClosureDateRange(String(data.get("from") ?? ""), String(data.get("to") ?? ""));
+    if (!range) {
+      setDateError("Selecciona un periodo válido.");
+      return;
+    }
+    setDateRange(range);
+    setDateError("");
+    setPage(1);
+  };
+
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const currentPage = Math.min(page, pageCount);
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selected = closures.find((item) => item.id === selectedId) ?? visible[0] ?? filtered[0];
   const selectedClosureId = selected?.id;
   const selectedStatus = selected?.status;
@@ -116,7 +142,12 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
   const exportExcel = async () => {
     setExporting(true);
     try {
-      const response = await fetch("/api/cierres/exportar", { cache: "no-store" });
+      const params = new URLSearchParams({ status: filter, q: search });
+      if (dateRange) {
+        params.set("from", dateRange.from);
+        params.set("to", dateRange.to);
+      }
+      const response = await fetch(`/api/cierres/exportar?${params}`, { cache: "no-store" });
       if (!response.ok) throw new Error("No se pudo generar el archivo Excel.");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
@@ -177,16 +208,44 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
 
   return <div className="space-y-5">
     {!detailOnly && <>
-    <section className="panel overflow-hidden">
+    <section className="panel min-w-0">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 p-5 dark:border-carbon-800">
         <div><h2 className="font-semibold">Cierres registrados</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Consulta, filtra y revisa las declaratorias de cierre.</p></div>
         <span className="rounded-full bg-gold-50 px-3 py-1 text-xs font-semibold text-gold-800 dark:bg-gold-500/10 dark:text-gold-200">{closures.length} registros</span>
       </header>
-      <div className="flex flex-wrap items-end gap-3 border-b border-stone-200 p-4 dark:border-carbon-800">
-        <label className="min-w-40 flex-1"><span className="label">Buscar</span><input className="input" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ID, inmueble o asesor" /></label>
-        <label className="w-48"><span className="label">Estado</span><select className="input" value={filter} onChange={(event) => { setFilter(event.target.value as typeof filter); setPage(1); }}><option value="todos">Todos los estados</option><option value="pendiente_revision">Pendientes</option><option value="observado">Observados</option><option value="verificado">Verificados</option><option value="rechazado">Rechazados</option><option value="anulado">Anulados</option></select></label>
-        <label className="w-32"><span className="label">Mostrar</span><select className="input" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option></select></label>
-        {canExport && <button type="button" onClick={() => void exportExcel()} disabled={exporting || closures.length === 0} className="inline-flex items-center gap-2 rounded-lg border border-emerald-700 bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-50 dark:border-emerald-400 dark:bg-emerald-400 dark:text-carbon-950 dark:hover:bg-emerald-300 dark:focus-visible:ring-offset-carbon-900"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>{exporting ? "Preparando Excel…" : "Exportar a Excel"}</button>}
+      {canManage && canExport && (
+        <form onSubmit={applyDateRange} className="flex flex-wrap items-end gap-3 border-b border-stone-200 p-4 dark:border-carbon-800">
+          <DashboardDateRangePicker from={dateRange?.from ?? ""} to={dateRange?.to ?? ""} />
+          <button type="submit" className="btn-ghost min-h-[42px]">Filtrar fechas</button>
+          {dateRange && (
+            <button type="button" className="btn-secondary min-h-[42px]" onClick={() => {
+              setDateRange(undefined);
+              setDateError("");
+              setPage(1);
+            }}>Quitar periodo</button>
+          )}
+          {dateError && <p role="alert" className="w-full text-sm text-red-700 dark:text-red-300">{dateError}</p>}
+        </form>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)] items-start gap-3 border-b border-stone-200 p-4 dark:border-carbon-800 sm:flex sm:flex-wrap sm:items-end">
+        <label className="col-span-full min-w-0 sm:min-w-40 sm:flex-1"><span className="label">Buscar</span><input className="input" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ID, inmueble o asesor" /></label>
+        <div className="min-w-0 sm:w-48">
+          <label htmlFor="closure-status-filter" className="label">Estado</label>
+          <CorporateSelect
+            id="closure-status-filter"
+            value={filter}
+            options={closureStatusOptions}
+            triggerClassName="min-h-[42px]"
+            menuClassName="max-sm:static max-sm:mt-2"
+            onValueChange={(value) => {
+              const option = closureStatusOptions.find((item) => item.value === value);
+              if (!option) return;
+              setFilter(option.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        {canExport && <button type="button" onClick={() => void exportExcel()} disabled={exporting || filtered.length === 0} className="btn-export-excel col-span-full"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>{exporting ? "Preparando Excel…" : "Exportar a Excel"}</button>}
       </div>
       {closures.length === 0 ? <div className="p-12 text-center"><p className="font-semibold">No hay cierres registrados</p><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Las nuevas declaratorias aparecerán aquí.</p></div> : filtered.length === 0 ? <div className="p-12 text-center text-sm text-ink-mute">No se encontraron cierres con esos filtros.</div> : <>
         <div className="overflow-x-auto">
@@ -197,9 +256,28 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
             </tr>)}</tbody>
           </table>
         </div>
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 p-4 text-xs dark:border-carbon-800"><p className="text-ink-mute dark:text-carbon-400">Mostrando {filtered.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filtered.length)} de {filtered.length} cierres</p><div className="flex items-center gap-2"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="btn-secondary px-3 py-1.5 disabled:opacity-40">Anterior</button><span className="min-w-16 text-center font-medium">{page} / {pageCount}</span><button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="btn-secondary px-3 py-1.5 disabled:opacity-40">Siguiente</button></div></footer>
       </>}
     </section>
+    <footer className="panel flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+        event.preventDefault();
+        const size = String(new FormData(event.currentTarget).get("perPage"));
+        if (!closurePageSizeOptions.some((option) => option.value === size)) return;
+        setPageSize(Number(size));
+        setPage(1);
+      }}>
+        <label htmlFor="closure-page-size" className="text-xs text-ink-mute dark:text-carbon-400">Filas por página</label>
+        <div className="w-24">
+          <CorporateSelect id="closure-page-size" name="perPage" defaultValue={String(pageSize)} options={closurePageSizeOptions} menuPlacement="top" triggerClassName="min-h-10 h-10 px-3" />
+        </div>
+        <button type="submit" className="btn-ghost px-3 py-2 text-xs">Aplicar</button>
+      </form>
+      <nav aria-label="Paginación de cierres" className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="btn-ghost px-3 py-2 text-xs">Anterior</button>
+        <span aria-live="polite" className="min-w-24 text-center text-xs tabular-nums text-ink-mute dark:text-carbon-400">Página {currentPage} de {pageCount}</span>
+        <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)} className="btn-ghost px-3 py-2 text-xs">Siguiente</button>
+      </nav>
+    </footer>
     </>}
 
     {detailOnly && selected && <section className="panel min-w-0 p-5 sm:p-7"><div className="mb-5"><button type="button" onClick={() => router.push("/cierres")} className="btn-secondary inline-flex items-center gap-2"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6M9 12h12"/></svg>Volver a cierres</button></div><div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-stone-50 p-5 dark:bg-carbon-800/60"><div className="flex min-w-0 items-center gap-4">{advisorPhotoUrl ? <Image unoptimized src={advisorPhotoUrl} alt={`Foto de ${selected.registeredByName}`} width={76} height={76} className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-gold-500/40"/> : <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gold-100 text-lg font-semibold text-gold-900 dark:bg-gold-500/20 dark:text-gold-100">{selected.registeredByName.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>}<div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wider text-gold-700 dark:text-gold-300">Cierre {closureReferenceCode(selected.id)}</p><h2 className="mt-1 truncate text-xl font-semibold">{selected.registeredByName}</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">Asesor{officeNames[selected.officeId] ? ` · ${officeNames[selected.officeId]}` : ""}</p><p className="mt-1 text-xs text-ink-mute dark:text-carbon-300"><span className="font-semibold">Enviado a revisión:</span> <time dateTime={selected.createdAt}>{dateTimeLabel(selected.createdAt)}</time></p></div></div><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyles[selected.status]}`}>{statusLabels[selected.status]}</span></div><div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-gold-200 bg-gold-50/70 p-4 dark:border-gold-500/20 dark:bg-gold-500/5"><div className="mr-auto"><p className="text-xs font-semibold uppercase tracking-wider text-gold-800 dark:text-gold-200">ID del inmueble {selected.propertyId}</p><p className="mt-1 text-lg font-semibold">{selected.transactionType} · {money(selected.transactionAmount * (selected.exchangeRate || 1))}</p><p className="text-sm text-ink-mute dark:text-carbon-300">{selected.propertyAddress}</p></div><span className="rounded-lg bg-white px-3 py-2 text-xs font-medium text-ink dark:bg-carbon-900">Cierre {dateLabel(selected.closingDate)}</span></div>
@@ -256,6 +334,6 @@ export function ClosureManagement({ closures, canManage, canCorrect = false, can
       </form>}
     </section>}
 
-    {zoomTarget && <div role="dialog" aria-modal="true" aria-label={`Visor ampliado: ${zoomTarget.label}`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-8" onClick={() => setZoomTarget(null)}><section className="flex h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-carbon-900" onClick={(event) => event.stopPropagation()}><header className="flex items-center gap-2 border-b border-stone-200 p-3 dark:border-carbon-700"><h2 className="mr-auto text-sm font-semibold">{zoomTarget.label}</h2><button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setZoom((value) => Math.max(0.75, value - 0.25))} aria-label="Reducir zoom">−</button><span className="min-w-12 text-center text-xs">{Math.round(zoom * 100)}%</span><button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setZoom((value) => Math.min(3, value + 0.25))} aria-label="Aumentar zoom">+</button><button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setZoom(1)}>Ajustar</button><button type="button" className="btn-primary px-3 py-1.5" onClick={() => setZoomTarget(null)}>Cerrar</button></header><div className="flex-1 overflow-auto bg-carbon-950 p-3"><Image unoptimized width={1600} height={1200} src={zoomTarget.src} alt={`Comprobante ampliado: ${zoomTarget.label}`} className="mx-auto h-auto object-contain" style={{ width: `${zoom * 100}%`, maxWidth: "none" }}/></div></section></div>}
+    {zoomTarget && <ModalViewport role="dialog" aria-modal="true" aria-label={`Visor ampliado: ${zoomTarget.label}`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-8" onClick={() => setZoomTarget(null)}><section className="flex h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-carbon-900" onClick={(event) => event.stopPropagation()}><header className="flex items-center gap-2 border-b border-stone-200 p-3 dark:border-carbon-700"><h2 className="mr-auto text-sm font-semibold">{zoomTarget.label}</h2><button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setZoom((value) => Math.max(0.75, value - 0.25))} aria-label="Reducir zoom">−</button><span className="min-w-12 text-center text-xs">{Math.round(zoom * 100)}%</span><button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setZoom((value) => Math.min(3, value + 0.25))} aria-label="Aumentar zoom">+</button><button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setZoom(1)}>Ajustar</button><button type="button" className="btn-primary px-3 py-1.5" onClick={() => setZoomTarget(null)}>Cerrar</button></header><div className="flex-1 overflow-auto bg-carbon-950 p-3"><Image unoptimized width={1600} height={1200} src={zoomTarget.src} alt={`Comprobante ampliado: ${zoomTarget.label}`} className="mx-auto h-auto object-contain" style={{ width: `${zoom * 100}%`, maxWidth: "none" }}/></div></section></ModalViewport>}
   </div>;
 }
