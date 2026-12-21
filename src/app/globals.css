@@ -17,6 +17,7 @@
   .btn:focus-visible, .btn-ghost:focus-visible { --tw-ring-color: #a28d5b; --tw-ring-offset-color: #fff; }
   .btn-ghost { @apply inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; background-color: #BEAF87; border: 1px solid #a28d5b; color: #252526; box-shadow: 0 1px 2px rgb(37 37 38 / 12%); }
   .btn-ghost:hover:not(:disabled) { background-color: #d2c08f; border-color: #8f7a4a; box-shadow: 0 3px 10px rgb(37 37 38 / 18%); }
+  .btn-export-excel { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-400 dark:bg-emerald-400 dark:text-carbon-950 dark:hover:bg-emerald-300 dark:focus-visible:ring-offset-carbon-900; }
   .input { @apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-mute transition-colors duration-150 hover:border-stone-400 focus:border-gold-600 focus:outline-none focus:ring-2 focus:ring-gold-500/25; }
   select.input { @apply cursor-pointer appearance-none pr-11; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%23A28D5B' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.9rem center; background-size: 1rem; }
   .input option { background-color: #ffffff; color: #252526; }
@@ -366,4 +367,38 @@ html.dark .flatpickr-months .flatpickr-next-month { color: #beaf87; fill: #beaf8
   list-style: disc;
   list-style-position: inside;
   padding-left: 1.25rem;
+}
+
+
+.modal-viewport {
+  max-inline-size: 100%;
+  max-block-size: 100dvh;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.modal-viewport > :is(section, [role="dialog"], [role="alertdialog"]),
+.modal-native {
+  min-inline-size: 0;
+  max-block-size: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.modal-native {
+  max-block-size: calc(100dvh - 2rem);
+  overscroll-behavior: contain;
+}
+
+.modal-viewport :is([role="dialog"], [role="alertdialog"]) :is(.btn, .btn-ghost),
+.modal-native :is(.btn, .btn-ghost) {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+@media (pointer: coarse) {
+  .input,
+  :is(.modal-viewport, .modal-native) :is(input, select, textarea) {
+    font-size: max(16px, 1rem);
+  }
 }

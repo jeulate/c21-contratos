@@ -393,7 +393,7 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
   }
 
   return (
-    <section className={maximized ? "fixed inset-0 z-[130] flex flex-col overflow-hidden bg-white text-ink dark:bg-carbon-950 dark:text-white" : "panel overflow-hidden"}>
+    <section className={maximized ? "modal-viewport fixed inset-0 z-[130] flex flex-col overflow-hidden bg-white text-ink dark:bg-carbon-950 dark:text-white" : "panel overflow-hidden"}>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">
         <div>
           <h2 className="text-sm font-semibold text-ink dark:text-white">Vista previa del contrato</h2>

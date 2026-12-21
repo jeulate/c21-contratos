@@ -145,7 +145,7 @@ export function ClosureSettingsForm({ initial, advisors }: { initial: ClosureOff
         onClose={() => setPendingGroup(null)}
         aria-labelledby="closure-group-status-title"
         aria-describedby="closure-group-status-description"
-        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 text-ink shadow-2xl backdrop:bg-black/60 dark:border-carbon-700 dark:bg-carbon-950 dark:text-white"
+        className="modal-native fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 text-ink shadow-2xl backdrop:bg-black/60 dark:border-carbon-700 dark:bg-carbon-950 dark:text-white"
       >
         <h3 id="closure-group-status-title" className="text-lg font-semibold">
           {pendingGroup.active ? "¿Desactivar" : "¿Activar"} {pendingGroup.name.trim() || (pendingGroup.type === "TEAM" ? "Team" : "Triple 21")}?

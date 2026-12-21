@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import { useEffect, useState } from "react";
 import { useFormState } from "react-dom";
 import { deleteCurrencyDefinitionAction, saveAdvisorCurrencyChangeAllowedAction, saveContractCurrencyAction, saveCurrencyDefinitionAction, type FormState } from "@/app/actions";
@@ -143,7 +144,7 @@ export function ContractCurrencySettings({ types, currencies, values, advisorsCa
         <button type="button" className="btn-ghost" onClick={() => setCurrencyEditor({ mode: "new" })}>Agregar divisa</button>
       </div>
     </section>
-    {currencyEditor && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCurrencyEditor(null); }}>
+    {currencyEditor && <ModalViewport className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCurrencyEditor(null); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="currency-editor-title" className="my-auto w-full max-w-4xl rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl dark:border-carbon-700 dark:bg-carbon-950">
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
@@ -154,7 +155,7 @@ export function ContractCurrencySettings({ types, currencies, values, advisorsCa
         </div>
         <CurrencyEditor key={currencyEditor.mode === "new" ? "new" : currencyEditor.currency.code} currency={currencyEditor.mode === "edit" ? currencyEditor.currency : undefined} isNew={currencyEditor.mode === "new"} onClose={() => setCurrencyEditor(null)} />
       </section>
-    </div>}
+    </ModalViewport>}
     {currencyToDelete && <DeleteCurrencyConfirmation currency={currencyToDelete} onClose={() => setCurrencyToDelete(null)} />}
   </div>;
 }
@@ -165,7 +166,7 @@ function DeleteCurrencyConfirmation({ currency, onClose }: { currency: CurrencyD
     if (state.ok) onClose();
   }, [onClose, state.ok]);
 
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="presentation">
+  return <ModalViewport className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="presentation">
     <section role="dialog" aria-modal="true" aria-labelledby="delete-currency-title" className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl dark:border-carbon-700 dark:bg-carbon-950">
       <h3 id="delete-currency-title" className="text-lg font-semibold text-ink dark:text-white">¿Eliminar {currency.code} · {currency.name}?</h3>
       <p className="mt-2 text-sm leading-6 text-ink-mute dark:text-carbon-400">La divisa dejará de aparecer en el catálogo y en nuevos contratos de esta oficina. No se podrá eliminar si está asignada o figura en contratos existentes.</p>
@@ -176,7 +177,7 @@ function DeleteCurrencyConfirmation({ currency, onClose }: { currency: CurrencyD
         <SubmitButton>Confirmar eliminación</SubmitButton>
       </form>
     </section>
-  </div>;
+  </ModalViewport>;
 }
 
 function AdvisorCurrencyPermission({ allowed }: { allowed: boolean }) {
@@ -210,7 +211,7 @@ function AdvisorCurrencyPermissionConfirmation({ allowed, onCancel, onSaved }: {
   const [state, action] = useFormState<FormState, FormData>(saveAdvisorCurrencyChangeAllowedAction, {});
   useEffect(() => { if (state.ok) onSaved(); }, [onSaved, state.ok]);
 
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="presentation">
+  return <ModalViewport className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="presentation">
     <section role="dialog" aria-modal="true" aria-labelledby="advisor-currency-confirm-title" className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl dark:border-carbon-700 dark:bg-carbon-950">
       <h3 id="advisor-currency-confirm-title" className="text-lg font-semibold text-ink dark:text-white">
         {allowed ? "¿Permitir cambio de divisa a los asesores?" : "¿Deshabilitar el cambio de divisa para los asesores?"}
@@ -227,5 +228,5 @@ function AdvisorCurrencyPermissionConfirmation({ allowed, onCancel, onSaved }: {
         <SubmitButton>{allowed ? "Confirmar activación" : "Confirmar desactivación"}</SubmitButton>
       </form>
     </section>
-  </div>;
+  </ModalViewport>;
 }

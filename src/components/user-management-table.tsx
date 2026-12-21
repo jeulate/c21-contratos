@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import { useMemo, useState } from "react";
 import { resetPassword, toggleUser } from "@/app/actions";
 import { UserEditForm } from "@/components/user-edit-form";
@@ -23,7 +24,7 @@ function PasswordResetForm({ username }: { username: string }) {
   const [confirming, setConfirming] = useState(false);
   const action = resetPassword.bind(null, username);
 
-  return <form action={action} className="flex min-w-[15rem] items-center gap-2" onSubmit={(event) => {
+  return <form action={action} id={`reset-password-${username}`} className="flex min-w-[15rem] items-center gap-2" onSubmit={(event) => {
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     if (submitter?.name === "confirmed") {
       setConfirming(false);
@@ -31,6 +32,7 @@ function PasswordResetForm({ username }: { username: string }) {
       return;
     }
     event.preventDefault();
+    event.currentTarget.querySelector<HTMLInputElement>('[name="password"]')?.blur();
     setConfirming(true);
   }}>
     <div className="relative min-w-0 flex-1">
@@ -42,16 +44,16 @@ function PasswordResetForm({ username }: { username: string }) {
       </button>
     </div>
     <button type="submit" className="btn-ghost">Cambiar</button>
-    {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
-      <section role="alertdialog" aria-modal="true" aria-labelledby={`password-confirm-title-${username}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
+    {confirming && <ModalViewport className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+      <section role="alertdialog" aria-modal="true" aria-labelledby={`password-confirm-title-${username}`} className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl dark:border-carbon-700 dark:bg-carbon-950">
         <h3 id={`password-confirm-title-${username}`} className="text-lg font-semibold text-ink dark:text-white">Confirmar cambio de contraseña</h3>
         <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">¿Deseas cambiar la contraseña de <span className="font-medium text-ink dark:text-white">{username}</span>? La contraseña nueva se guardará al confirmar.</p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={() => setConfirming(false)}>Cancelar</button>
-          <button type="submit" name="confirmed" value="yes" className="btn">Confirmar cambio</button>
+          <button type="submit" form={`reset-password-${username}`} name="confirmed" value="yes" className="btn">Confirmar cambio</button>
         </div>
       </section>
-    </div>}
+    </ModalViewport>}
   </form>;
 }
 
@@ -74,7 +76,7 @@ function UserStatusToggle({ user }: { user: Pick<ManagedUser, "username" | "name
       />
       <span aria-hidden="true" className="relative h-6 w-11 rounded-full bg-carbon-300 transition-colors peer-checked:bg-gold-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold-600 dark:bg-carbon-700 dark:peer-checked:bg-gold-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
     </label>
-    {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+    {confirming && <ModalViewport className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
       <section role="alertdialog" aria-modal="true" aria-labelledby={`user-status-title-${user.username}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
         <h3 id={`user-status-title-${user.username}`} className="text-lg font-semibold text-ink dark:text-white">{actionLabel} usuario</h3>
         <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">
@@ -89,7 +91,7 @@ function UserStatusToggle({ user }: { user: Pick<ManagedUser, "username" | "name
           </form>
         </div>
       </section>
-    </div>}
+    </ModalViewport>}
   </>;
 }
 
@@ -124,13 +126,13 @@ export function UserManagementTable({
     ? new Intl.DateTimeFormat("es-BO", { timeZone: "America/La_Paz", dateStyle: "short", timeStyle: "short" }).format(new Date(value))
     : "Nunca";
 
-  return <>
-    <div className="flex flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+  return <div className="min-w-0">
+    <div className="flex min-w-0 flex-wrap flex-col gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-end sm:justify-between sm:px-6">
       <div>
-        <h2 className="text-sm font-semibold text-ink dark:text-white">Usuarios del equipo</h2>
+        <h2 id="user-directory-title" className="text-sm font-semibold text-ink dark:text-white">Usuarios del equipo</h2>
         <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{filtered.length} de {users.length} cuentas</p>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-wrap flex-col gap-2 sm:flex-row sm:items-center">
         <label className="sr-only" htmlFor="user-search">Buscar usuarios</label>
         <input id="user-search" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Buscar por nombre, usuario, oficina o rol" className="input w-full sm:w-80" />
         <label className="flex items-center gap-2 text-xs text-ink-mute dark:text-carbon-400">Mostrar
@@ -138,7 +140,7 @@ export function UserManagementTable({
         </label>
       </div>
     </div>
-    <div className="overflow-x-auto">
+    <div role="region" aria-labelledby="user-directory-title" tabIndex={0} className="relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold-600">
       <table className="w-full min-w-[1250px]">
         <thead className="border-b border-stone-200 bg-stone-50/70 dark:border-carbon-800 dark:bg-carbon-950/50">
           <tr><th className="th">Nombre</th><th className="th">Usuario</th>{platformAdmin && <th className="th">Oficina</th>}<th className="th">Rol</th><th className="th">Estado</th><th className="th">Último acceso</th><th className="th">Accesos</th><th className="th">Nueva contraseña</th><th className="th">Edición</th><th className="th">Acción</th></tr>
@@ -172,11 +174,11 @@ export function UserManagementTable({
     </div>
     <div className="flex flex-col gap-3 border-t border-stone-100 px-5 py-4 dark:border-carbon-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
       <p className="text-xs text-ink-mute dark:text-carbon-400">{filtered.length === 0 ? "0 usuarios" : `Mostrando ${(visiblePage - 1) * pageSize + 1}–${Math.min(visiblePage * pageSize, filtered.length)} de ${filtered.length}`}</p>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-ghost" disabled={visiblePage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Anterior</button>
         <span aria-live="polite" className="min-w-24 text-center text-xs text-ink-mute dark:text-carbon-400">Página {visiblePage} de {pageCount}</span>
         <button type="button" className="btn-ghost" disabled={visiblePage >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>Siguiente</button>
       </div>
     </div>
-  </>;
+  </div>;
 }
