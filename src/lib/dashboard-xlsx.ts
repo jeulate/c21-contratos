@@ -106,6 +106,30 @@ function drawingXml() {
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchor(0, 8, 2, "Actividad de contratos", "rId1")}${anchor(8, 16, 3, "Contratos por estado", "rId2")}</xdr:wsDr>`;
 }
 
+const workbookStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="3"><font><sz val="11"/><color rgb="FF252526"/><name val="Outfit"/></font><font><b/><sz val="11"/><color rgb="FF252526"/><name val="Outfit"/></font><font><b/><sz val="18"/><color rgb="FF252526"/><name val="Outfit"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFBEAF87"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE7E5E4"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" xfId="0"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1" xfId="0"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+export function buildContractListXlsx(rows: CellValue[][]) {
+  const zip = new PizZip();
+  const rel = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const officeRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+  zip.file("[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${contentType}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${contentType}.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${contentType}.worksheet+xml"/></Types>`);
+  zip.file("_rels/.rels", `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${officeRel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  zip.file("xl/workbook.xml", `<workbook xmlns="${main}" xmlns:r="${officeRel}"><sheets><sheet name="Contratos" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${officeRel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${officeRel}/styles" Target="styles.xml"/></Relationships>`);
+  zip.file("xl/styles.xml", workbookStyles);
+  zip.file("xl/worksheets/sheet1.xml", worksheetXml(rows, (rows[0] ?? []).map(() => 22)));
+  return zip.generate({ type: "uint8array", compression: "DEFLATE" });
+}
+
 export async function buildDashboardXlsx(input: DashboardXlsxInput) {
   const activity = input.activity.length ? input.activity : [{ label: "Sin datos", created: 0, signed: 0 }];
   const statuses = input.statuses.length ? input.statuses : [{ key: "sin-datos", label: "Sin datos", count: 0, color: "#CBD5E1" }];
@@ -151,14 +175,7 @@ export async function buildDashboardXlsx(input: DashboardXlsxInput) {
   zip.file("docProps/app.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Century 21 Gestión</Application><TitlesOfParts><vt:vector size="2" baseType="lpstr"><vt:lpstr>Dashboard</vt:lpstr><vt:lpstr>Contratos</vt:lpstr></vt:vector></TitlesOfParts></Properties>`);
   zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${types.officeRel}"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="20000" windowHeight="12000"/></bookViews><sheets><sheet name="Dashboard" sheetId="1" r:id="rId1"/><sheet name="Contratos" sheetId="2" r:id="rId2"/></sheets><calcPr calcId="191029"/></workbook>`);
   zip.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${types.rel}"><Relationship Id="rId1" Type="${types.officeRel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${types.officeRel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${types.officeRel}/styles" Target="styles.xml"/></Relationships>`);
-  zip.file("xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="3"><font><sz val="11"/><color rgb="FF252526"/><name val="Outfit"/></font><font><b/><sz val="11"/><color rgb="FF252526"/><name val="Outfit"/></font><font><b/><sz val="18"/><color rgb="FF252526"/><name val="Outfit"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFBEAF87"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE7E5E4"/></bottom><diagonal/></border></borders>
-<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" xfId="0"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1" xfId="0"/></cellXfs>
-<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+  zip.file("xl/styles.xml", workbookStyles);
   zip.file("xl/worksheets/sheet1.xml", worksheetXml(summaryRows, [30, 18, 18, 4, 24, 16], true, true));
   zip.file("xl/worksheets/sheet2.xml", worksheetXml(contractRows, Array.from({ length: Math.max(1, ...contractRows.map((row) => row.length)) }, (_, index) => index === 0 ? 14 : index === 1 ? 22 : 20)));
   zip.file("xl/worksheets/_rels/sheet1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${types.rel}"><Relationship Id="rId1" Type="${types.officeRel}/drawing" Target="../drawings/drawing1.xml"/></Relationships>`);

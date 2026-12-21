@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import Image from "next/image";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -182,7 +183,7 @@ export function SignedContractEvidenceUploader({ contractId, existingCount, lock
       {actionState.ok && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{actionState.ok}</p>}
       <p className="text-[11px] text-ink-mute dark:text-carbon-400">Las fotografías se guardan con registro de usuario y fecha. No se incorporarán al contrato hasta confirmar «Guardar imágenes».</p>
 
-      {confirmOpen && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setConfirmOpen(false); }}>
+      {confirmOpen && <ModalViewport className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setConfirmOpen(false); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="signed-evidence-confirm-title" className="w-full max-w-md rounded-2xl border border-stone-300 bg-white p-6 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
           <h2 id="signed-evidence-confirm-title" className="text-base font-bold text-ink dark:text-white">Confirmar respaldo firmado</h2>
           <p className="mt-2 text-sm text-ink-soft dark:text-carbon-200">Se guardarán {stagedIds.length} fotografía{stagedIds.length === 1 ? "" : "s"} en este contrato. Después de confirmar, la carga quedará bloqueada hasta que Legal o Administración solicite un reemplazo.</p>
@@ -191,7 +192,7 @@ export function SignedContractEvidenceUploader({ contractId, existingCount, lock
             <button type="button" className="btn" disabled={busy} onClick={() => void confirmSave()}>{busy ? "Guardando…" : "Confirmar y guardar"}</button>
           </div>
         </section>
-      </div>}
+      </ModalViewport>}
     </section>
   );
 }

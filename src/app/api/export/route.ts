@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSession, isStaff, withSessionTenant } from "@/lib/auth";
 import { listContracts, type Contract } from "@/lib/contracts";
 import { stateLabel, typeLabel } from "@/lib/contract-types";
-import { buildDashboardXlsx } from "@/lib/dashboard-xlsx";
+import { selectContractList, validContractListPeriod } from "@/lib/contract-list-filters";
+import { buildContractListXlsx, buildDashboardXlsx } from "@/lib/dashboard-xlsx";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
@@ -47,6 +48,33 @@ function countBy<T>(items: T[], getKey: (item: T) => string) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+function contractExportRows(contracts: Contract[]) {
+  const contractHeader = ["Código", "Tipo de contrato", "Estado", "Asesor", "Cliente", "CI/NIT", "Inmueble", "Monto", "Divisa", "Fecha del contrato", "Vigencia", "Unidad de vigencia", "Comisión (%)", "Datos específicos", "Nota interna", "Creado el", "Actualizado el"];
+  const contractRows = [
+    contractHeader,
+    ...[...contracts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((contract) => [
+      contract.id,
+      typeLabel(contract.tipo),
+      stateLabel(contract.estado),
+      contract.asesorNombre,
+      contract.cliente,
+      contract.clienteDoc,
+      contract.propiedad,
+      contract.monto,
+      contract.moneda,
+      contract.fecha,
+      contract.vigenciaCantidad ?? "",
+      contract.vigenciaUnidad ?? "",
+      contract.comision ?? "",
+      Object.entries(contract.extras).map(([key, value]) => `${key}: ${value}`).join(" | "),
+      contract.notas,
+      contract.createdAt,
+      contract.updatedAt,
+    ]),
+  ];
+  return contractRows;
+}
+
 export async function GET(request: Request) {
   const session = await getSession();
   if (!session || !isStaff(session)) return new NextResponse("No autorizado", { status: 403 });
@@ -56,6 +84,27 @@ export async function GET(request: Request) {
     const format = query.get("format") ?? "csv";
     const fromParam = query.get("from");
     const toParam = query.get("to");
+    if (format === "xlsx" && query.get("report") === "contracts") {
+      if (!validContractListPeriod(fromParam ?? "", toParam ?? "")) {
+        return new NextResponse("Selecciona un rango de fechas válido.", { status: 400 });
+      }
+
+      const contracts = selectContractList(await listContracts(), {
+        q: query.get("q") ?? "",
+        tipo: query.get("tipo") ?? "",
+        estado: query.get("estado") ?? "",
+        from: fromParam ?? "",
+        to: toParam ?? "",
+      });
+      const workbook = buildContractListXlsx(contractExportRows(contracts));
+      return new NextResponse(Uint8Array.from(workbook).buffer, {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="contratos-${boliviaDate(new Date())}.xlsx"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
     if ((fromParam || toParam) && (!validDate(fromParam) || !validDate(toParam))) {
       return new NextResponse("Selecciona un rango de fechas válido.", { status: 400 });
     }
@@ -124,29 +173,6 @@ export async function GET(request: Request) {
         count,
         color: colors[key] ?? "#A8A29E",
       }));
-      const contractHeader = ["Código", "Tipo de contrato", "Estado", "Asesor", "Cliente", "CI/NIT", "Inmueble", "Monto", "Divisa", "Fecha del contrato", "Vigencia", "Unidad de vigencia", "Comisión (%)", "Datos específicos", "Nota interna", "Creado el", "Actualizado el"];
-      const contractRows = [
-        contractHeader,
-        ...[...filteredContracts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((contract) => [
-          contract.id,
-          typeLabel(contract.tipo),
-          stateLabel(contract.estado),
-          contract.asesorNombre,
-          contract.cliente,
-          contract.clienteDoc,
-          contract.propiedad,
-          contract.monto,
-          contract.moneda,
-          contract.fecha,
-          contract.vigenciaCantidad ?? "",
-          contract.vigenciaUnidad ?? "",
-          contract.comision ?? "",
-          Object.entries(contract.extras).map(([key, value]) => `${key}: ${value}`).join(" | "),
-          contract.notas,
-          contract.createdAt,
-          contract.updatedAt,
-        ]),
-      ];
       const workbook = await buildDashboardXlsx({
         from,
         to,
@@ -160,7 +186,7 @@ export async function GET(request: Request) {
         ],
         activity,
         statuses,
-        contractRows,
+        contractRows: contractExportRows(filteredContracts),
       });
       const workbookBody = Uint8Array.from(workbook).buffer;
       return new NextResponse(workbookBody, {

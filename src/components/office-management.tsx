@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalViewport } from "@/components/modal-viewport";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useFormState } from "react-dom";
 import { createOfficeAction, renameOfficeAction, setOfficeClosuresEnabledAction, updateOfficeSubscriptionAction, type FormState } from "@/app/actions";
@@ -79,7 +80,7 @@ function OfficeSubscriptionForm({ office }: { office: Office }) {
       </div>
       {(state.error || state.ok) && <p role={state.error ? "alert" : "status"} className={`text-xs lg:col-span-full ${state.error ? "text-red-600 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>{state.error ?? state.ok}</p>}
     </form>
-    {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+    {confirming && <ModalViewport className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
       <section role="alertdialog" aria-modal="true" aria-labelledby={`office-access-title-${office.id}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
         <h3 id={`office-access-title-${office.id}`} className="text-lg font-semibold text-ink dark:text-white">{nextStatus === "active" ? "Activar oficina" : "Desactivar oficina"}</h3>
         <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">
@@ -93,7 +94,7 @@ function OfficeSubscriptionForm({ office }: { office: Office }) {
           <button type="button" className="btn" disabled={nextStatus === "active" && expired} onClick={confirmAccessChange}>Confirmar {nextStatus === "active" ? "activación" : "desactivación"}</button>
         </div>
       </section>
-    </div>}
+    </ModalViewport>}
   </>;
 }
 
@@ -116,13 +117,13 @@ function OfficeClosuresAccess({ office }: { office: Office }) {
       <input type="checkbox" role="switch" checked={enabled} disabled={office.status !== "active" || isPending} onChange={() => setConfirming(true)} className="peer sr-only" aria-label={`${enabled ? "Deshabilitar" : "Habilitar"} Gestión de cierres para ${office.name}`} />
       <span aria-hidden="true" className="relative h-6 w-11 rounded-full bg-carbon-300 transition-colors peer-checked:bg-gold-600 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold-600 dark:bg-carbon-700 dark:peer-checked:bg-gold-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
     </label>
-    {confirming && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+    {confirming && <ModalViewport className="fixed inset-0 z-[110] flex items-center justify-center bg-carbon-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
       <section role="alertdialog" aria-modal="true" aria-labelledby={`closures-access-title-${office.id}`} className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-carbon-700 dark:bg-carbon-900">
         <h3 id={`closures-access-title-${office.id}`} className="text-lg font-semibold text-ink dark:text-white">{enabled ? "Deshabilitar módulo" : "Habilitar Gestión de cierres"}</h3>
         <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">{enabled ? <>El administrador de <span className="font-medium text-ink dark:text-white">{office.name}</span> dejará de acceder a sus cierres mientras el módulo esté deshabilitado. Los registros se conservarán.</> : <>Se habilitará Gestión de cierres para <span className="font-medium text-ink dark:text-white">{office.name}</span>. El equipo administrativo de la oficina podrá revisarlos y gestionarlos.</>}</p>
         <div className="mt-5 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setConfirming(false)}>Cancelar</button><button type="button" className="btn" disabled={isPending} onClick={confirmChange}>Confirmar</button></div>
       </section>
-    </div>}
+    </ModalViewport>}
   </div>;
 }
 
