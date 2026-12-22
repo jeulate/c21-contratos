@@ -1,3 +1,6 @@
+import { AdvisorProfileRequiredDialog } from "@/components/advisor-profile-required-dialog";
+import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
+import { getUser } from "@/lib/users";
 import { notFound } from "next/navigation";
 import { requireSession, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
 import { allowedContractTransitions, getContract, isSignedEvidenceSubmissionLocked } from "@/lib/contracts";
@@ -30,6 +33,9 @@ export default async function ContratoPage({ params, searchParams }: { params: P
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const c = await getContract(id);
   if (!c || (!isStaff(s) && c.asesor !== s.username)) notFound();
+  if (s.role === "legal" && !isAdvisorProfileComplete((await getUser(s.username))?.advisorProfile)) {
+    return <AdvisorProfileRequiredDialog purpose="review" />;
+  }
   const [formOptions, currencyCatalog] = await Promise.all([getContractFormOptions(), getCurrencyCatalog()]);
   const observations = c.observations?.length ? c.observations : c.observacion ? [{
     id: `legacy-${c.id}`,
