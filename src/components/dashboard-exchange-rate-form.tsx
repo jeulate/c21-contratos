@@ -12,7 +12,7 @@ export function DashboardExchangeRateForm({ exchangeRate }: { exchangeRate: numb
       <div>
         <h3 className="text-sm font-semibold text-ink dark:text-white">Tipo de cambio del dashboard</h3>
         <p className="mt-1 max-w-2xl text-xs leading-5 text-ink-mute dark:text-carbon-400">
-          Define cuántos bolivianos equivale 1 USD. El dashboard convertirá a Bs. los contratos firmados en USD y mostrará debajo el equivalente en dólares. Valor inicial: 6,96; se puede ajustar manualmente y no se actualiza automáticamente.
+          Define cuántos bolivianos equivale 1 USD. El dashboard convertirá a Bs. los contratos aprobados en USD y mostrará debajo el equivalente en dólares. Valor inicial: 6,96; se puede ajustar manualmente y no se actualiza automáticamente.
         </p>
         {state.error && <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{state.error}</p>}
         {state.ok && <p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">{state.ok}</p>}

@@ -415,7 +415,7 @@ export function ContractDocumentPreview({ contractId, canDownload = true, canZoo
             <button type="button" className="btn-ghost" onClick={printDocument}>Imprimir</button>
             <button type="button" className="btn" disabled={downloadingPdf} onClick={downloadPdf}>{downloadingPdf ? "Generando PDF…" : "Descargar PDF"}</button>
           </>}
-          {!canDownload && <p className="text-right text-xs font-medium text-ink-mute dark:text-carbon-400">La descarga estará disponible cuando Legal marque el contrato como firmado.</p>}
+          {!canDownload && <p className="text-right text-xs font-medium text-ink-mute dark:text-carbon-400">La descarga estará disponible cuando Legal apruebe el contrato.</p>}
         </div>
       </div>
       {canDownload && !status && <p className="border-b border-stone-100 px-5 py-2 text-xs text-ink-mute dark:border-carbon-800 dark:text-carbon-400 sm:px-6">El archivo PDF se genera y descarga directamente.</p>}

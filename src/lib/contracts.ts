@@ -64,7 +64,7 @@ export type AdvisorReviewNotification = {
   contractId: string;
   client: string;
   contractType: string;
-  status: "observado" | "firmado" | "anulado";
+  status: "observado" | "firmado" | "anulado" | "respaldo";
   at: string;
   by: string;
   message: string;
@@ -132,17 +132,76 @@ export function listAdvisorReviewNotifications(contracts: Contract[]): AdvisorRe
   });
 }
 
+const signedEvidenceReminderKey = (id: string) => `contract-notifications:respaldo:${id}`;
+const signedEvidenceReminderHistoryKey = (id: string) => `contract-notifications:respaldo:history:${id}`;
+
+export async function listSignedEvidenceReminderHistory(id: string) {
+  const [entries, latest] = await Promise.all([
+    redis.zrange<string[]>(signedEvidenceReminderHistoryKey(id), 0, -1),
+    redis.get<AdvisorReviewNotification>(signedEvidenceReminderKey(id)),
+  ]);
+  const reminders = entries.map((entry) => JSON.parse(entry) as AdvisorReviewNotification);
+  if (latest && !reminders.some((entry) => entry.id === latest.id)) reminders.push(latest);
+  return reminders;
+}
+
+export function needsSignedEvidence(contract: Contract) {
+  return contract.estado === "firmado" && !(contract.evidenciasFirmadas?.length) && !isSignedEvidenceSubmissionLocked(contract);
+}
+
+export async function sendSignedEvidenceReminder(contract: Contract, by: string) {
+  const at = new Date().toISOString();
+  const reminder: AdvisorReviewNotification = {
+    id: `${contract.id}:respaldo:${crypto.randomUUID()}`,
+    contractId: contract.id,
+    client: contract.cliente,
+    contractType: contract.tipo,
+    status: "respaldo",
+    at,
+    by,
+    message: "Carga el respaldo del contrato firmado.",
+  };
+  const key = signedEvidenceReminderKey(contract.id);
+  const previous = await redis.get<AdvisorReviewNotification>(key);
+  // Preserve reminders sent before the history index was introduced.
+  if (previous) await redis.zadd(signedEvidenceReminderHistoryKey(contract.id), {
+    score: Date.parse(previous.at), member: JSON.stringify(previous),
+  });
+  await redis.zadd(signedEvidenceReminderHistoryKey(contract.id), {
+    score: Date.parse(at), member: JSON.stringify(reminder),
+  });
+  await redis.set(key, reminder);
+}
+
+export async function listAdvisorContractNotifications(contracts: Contract[]) {
+  const pending = contracts.filter(needsSignedEvidence);
+  const reminders = (await redis.mget<(AdvisorReviewNotification | null)[]>(
+    ...pending.map((contract) => signedEvidenceReminderKey(contract.id)),
+  )).filter((reminder): reminder is AdvisorReviewNotification => Boolean(reminder));
+  const reminded = new Set(reminders.map((reminder) => reminder.contractId));
+  return [...reminders, ...listAdvisorReviewNotifications(contracts).filter((item) => !reminded.has(item.contractId))]
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
 export const listReadAdvisorReviewNotifications = (username: string) =>
   redis.smembers(reviewNotificationReadKey(username));
 
-export async function markAdvisorReviewNotificationAsRead(id: string, username: string) {
-  const [contractId] = id.split(":");
+export async function markAdvisorReviewNotificationAsRead(notificationId: string, username: string) {
+  const [contractId] = notificationId.split(":");
   const contract = await getContract(contractId);
-  const isValidNotification = contract?.asesor === username &&
-    listAdvisorReviewNotifications([contract]).some((notification) => notification.id === id);
-  if (!contract || !isValidNotification) throw new Error("No se pudo confirmar la lectura de esta notificación.");
-  const notificationIds = listAdvisorReviewNotifications([contract]).map((notification) => notification.id);
-  for (const notificationId of notificationIds) await redis.sadd(reviewNotificationReadKey(username), notificationId);
+  if (!contract || contract.asesor !== username) throw new Error("No se pudo confirmar la lectura de esta notificación.");
+  const notifications = listAdvisorReviewNotifications([contract]);
+  const reminder = needsSignedEvidence(contract) ? await redis.get<AdvisorReviewNotification>(signedEvidenceReminderKey(contractId)) : null;
+  if (reminder) notifications.push(reminder);
+  // A new reminder can replace the displayed reminder while the advisor opens it.
+  if (!notifications.some((notification) => notification.id === notificationId) && !notificationId.startsWith(`${contractId}:respaldo:`)) {
+    throw new Error("No se pudo confirmar la lectura de esta notificación.");
+  }
+  for (const notification of notifications) {
+    if (notification.status !== "respaldo" || notification.id === notificationId) {
+      await redis.sadd(reviewNotificationReadKey(username), notification.id);
+    }
+  }
 }
 
 export async function listContracts(opts?: { asesor?: string }): Promise<Contract[]> {
@@ -250,7 +309,7 @@ export function isSignedEvidenceSubmissionLocked(contract: Contract) {
 export async function submitSignedContractEvidence(id: string, evidences: ContractEvidence[], by: string, byName: string) {
   const contract = await getContract(id);
   if (!contract) throw new Error("Contrato no encontrado.");
-  if (contract.estado !== "firmado") throw new Error("Las fotografías finales solo se pueden adjuntar a contratos firmados.");
+  if (contract.estado !== "firmado") throw new Error("Las fotografías finales solo se pueden adjuntar a contratos aprobados.");
   if (isSignedEvidenceSubmissionLocked(contract)) throw new Error("El respaldo firmado está bloqueado hasta que Legal o Administración solicite un reemplazo.");
   if (!evidences.length || evidences.length > 20) throw new Error("Guarda entre 1 y 20 fotografías por envío.");
   const replacementsPending = contract.signedEvidenceReplacementsPending ?? 0;
@@ -284,7 +343,7 @@ export async function submitSignedContractEvidence(id: string, evidences: Contra
 export async function requestSignedEvidenceReplacement(id: string, evidenceId: string, by: string) {
   const contract = await getContract(id);
   if (!contract) throw new Error("Contrato no encontrado.");
-  if (contract.estado !== "firmado") throw new Error("Solo se pueden revisar respaldos de contratos firmados.");
+  if (contract.estado !== "firmado") throw new Error("Solo se pueden revisar respaldos de contratos aprobados.");
   const current = contract.evidenciasFirmadas ?? [];
   const removed = current.find((item) => item.id === evidenceId);
   if (!removed) throw new Error("La fotografía ya no está asociada al contrato.");
