@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSession, requirePlatformAdmin, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
-import { COOKIE, signSession, Role } from "@/lib/session";
+import { COOKIE, signLegalOffice, signSession, Role } from "@/lib/session";
+import { getLegalOfficeIds, isEligibleLegalAccount, LEGAL_OFFICE_COOKIE, saveLegalOfficeAccess } from "@/lib/legal-office-access";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/session-timeout";
 import { AdvisorProfile, checkPassword, createUser, getUser, listUsers, patchUser, recordUserLogin } from "@/lib/users";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
@@ -66,7 +67,9 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   } catch (error) {
     console.error("No se pudo registrar la actividad de inicio de sesión.", error);
   }
-  (await cookies()).set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin }), {
+  const cookieStore = await cookies();
+  cookieStore.delete(LEGAL_OFFICE_COOKIE);
+  cookieStore.set(COOKIE, await signSession({ username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -77,10 +80,51 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
 }
 
 export async function logout() {
-  (await cookies()).delete(COOKIE);
+  const cookieStore = await cookies();
+  cookieStore.delete(COOKIE);
+  cookieStore.delete(LEGAL_OFFICE_COOKIE);
   redirect("/login");
 }
 
+
+export async function changeLegalOffice(_: FormState, fd: FormData): Promise<FormState> {
+  const session = await requireSession(["legal"]);
+  const user = await getUser(session.username);
+  if (!user?.active || !user.officeId || !isEligibleLegalAccount(user)) return { error: "Tu cuenta no puede cambiar de oficina." };
+  const officeId = String(fd.get("officeId") ?? "");
+  if (officeId !== user.officeId && !(await getLegalOfficeIds(user)).includes(officeId)) {
+    return { error: "No tienes acceso a esa oficina." };
+  }
+  if (!isOfficeAccessActive(await getOffice(officeId))) return { error: "La oficina ya no está activa." };
+  const cookieStore = await cookies();
+  if (officeId === user.officeId) {
+    cookieStore.delete(LEGAL_OFFICE_COOKIE);
+  } else {
+    cookieStore.set(LEGAL_OFFICE_COOKIE, await signLegalOffice(user.username, officeId), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    });
+  }
+  redirect("/dashboard");
+}
+
+export async function updateLegalOfficeAccess(username: string, _: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requirePlatformAdmin();
+  const user = await getUser(username);
+  if (!user || !isEligibleLegalAccount(user)) return { error: "La cuenta seleccionada debe pertenecer a Legal." };
+  const parsed = z.array(z.string().regex(/^[a-z0-9-]{3,80}$/)).safeParse(fd.getAll("officeIds"));
+  if (!parsed.success) return { error: "Revisa las oficinas seleccionadas." };
+  try {
+    await saveLegalOfficeAccess(user, parsed.data, admin.username);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "No se pudieron guardar las oficinas." };
+  }
+  revalidatePath("/empresas");
+  return { ok: "Asignación de oficinas guardada." };
+}
 
 export async function changeOwnPassword(_: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["asesor", "admin", "administrativo", "legal"]);
@@ -95,9 +139,10 @@ export async function changeOwnPassword(_: FormState, fd: FormData): Promise<For
     if (parsed.data.currentPassword === parsed.data.newPassword) return { error: "La nueva contraseña debe ser distinta a la actual." };
 
     const user = await getUser(session.username);
-    if (!user || !(await checkPassword(user, parsed.data.currentPassword))) return { error: "La contraseña actual es incorrecta." };
+    if (!user?.officeId || !(await checkPassword(user, parsed.data.currentPassword))) return { error: "La contraseña actual es incorrecta." };
+    const homeOfficeId = user.officeId;
     try {
-      await patchUser(session.username, { password: parsed.data.newPassword });
+      await runWithTenantContext(homeOfficeId, () => patchUser(session.username, { password: parsed.data.newPassword }));
     } catch (error) {
       return { error: error instanceof Error ? error.message : "No se pudo actualizar la contraseña." };
     }
@@ -1149,7 +1194,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const user = await getUser(session.username);
-  if (!user) return { error: "No se encontró la cuenta del usuario." };
+  if (!user?.officeId) return { error: "No se encontró la cuenta del usuario." };
   const { photoId, photoMimeType, ...fields } = parsed.data;
   if (photoId && !/^[a-f0-9-]{36}$/i.test(photoId)) return { error: "La foto seleccionada no es válida. Vuelve a cargarla." };
   if (photoId && !["image/webp", "image/jpeg", "image/png"].includes(photoMimeType ?? "")) return { error: "No se pudo verificar el formato de la foto. Vuelve a cargarla." };
@@ -1158,7 +1203,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   if (!savedPhotoId || !savedPhotoMimeType) return { error: "Carga una foto de perfil antes de guardar tus datos." };
   if (savedPhotoId && savedPhotoMimeType) {
     try {
-      await readAdvisorProfilePhoto(session.officeId!, session.username, savedPhotoId, savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>);
+      await readAdvisorProfilePhoto(user.officeId, session.username, savedPhotoId, savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>);
     } catch {
       return { error: "No se encontró la foto cargada. Vuelve a seleccionarla antes de guardar." };
     }
@@ -1169,7 +1214,7 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
     photoMimeType: savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>,
     updatedAt: new Date().toISOString(),
   };
-  await patchUser(session.username, { advisorProfile: profile });
+  await runWithTenantContext(user.officeId, () => patchUser(session.username, { advisorProfile: profile }));
   revalidatePath("/perfil");
   revalidatePath("/contratos/nuevo");
   revalidatePath("/", "layout");
@@ -1179,6 +1224,9 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
 export async function changeContractStateAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession();
   if (!canReviewContracts(session)) return { error: "No tienes permiso para revisar contratos." };
+  if (session.role === "legal" && !isAdvisorProfileComplete((await getUser(session.username))?.advisorProfile)) {
+    return { error: "Completa tu perfil personal antes de registrar una revisión de Legal." };
+  }
   return withSessionTenant(session, async () => {
   const currentContract = await getContract(id);
   if (currentContract?.estado === "observado") {
@@ -1255,8 +1303,9 @@ export async function markAdvisorReviewNotificationReadAction(id: string) {
   revalidatePath("/dashboard");
   });
 }
-export async function uploadContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
+export async function uploadContractTemplateAction(officeId: string | undefined, _: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["legal", "admin", "administrativo"]);
+  if (session.officeId !== officeId) return { error: "La oficina activa cambió. Abre de nuevo la página de plantillas." };
   return withSessionTenant(session, async () => {
   const type = String(fd.get("tipo") ?? "");
   const sourceId = String(fd.get("versionOrigen") ?? "").trim();
@@ -1321,8 +1370,9 @@ export async function uploadContractTemplateAction(_: FormState, fd: FormData): 
   }
   });
 }
-export async function saveHtmlContractTemplateAction(_: FormState, fd: FormData): Promise<FormState> {
+export async function saveHtmlContractTemplateAction(officeId: string | undefined, _: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession(["legal", "admin", "administrativo"]);
+  if (session.officeId !== officeId) return { error: "La oficina activa cambió. Abre de nuevo la página de plantillas." };
   return withSessionTenant(session, async () => {
   const tipo = String(fd.get("tipo") ?? "");
   const sourceId = String(fd.get("versionOrigen") ?? "").trim();

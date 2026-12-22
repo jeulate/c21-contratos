@@ -22,6 +22,7 @@ export async function verifySession(token?: string): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
+    if (payload.aud !== undefined) return null;
     return {
       username: payload.username as string,
       name: payload.name as string,
@@ -32,5 +33,23 @@ export async function verifySession(token?: string): Promise<Session | null> {
     };
   } catch {
     return null;
+  }
+}
+
+
+const legalOfficeAudience = "legal-office";
+
+export function signLegalOffice(username: string, officeId: string) {
+  return new SignJWT({ officeId }).setSubject(username).setAudience(legalOfficeAudience)
+    .setProtectedHeader({ alg: "HS256" }).setExpirationTime("8h").sign(key());
+}
+
+export async function verifyLegalOffice(token: string | undefined, username: string) {
+  if (!token) return undefined;
+  try {
+    const { payload } = await jwtVerify(token, key(), { audience: legalOfficeAudience, subject: username, algorithms: ["HS256"] });
+    return typeof payload.officeId === "string" ? payload.officeId : undefined;
+  } catch {
+    return undefined;
   }
 }

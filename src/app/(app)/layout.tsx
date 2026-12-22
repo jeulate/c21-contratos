@@ -1,3 +1,4 @@
+import { listActiveLegalOffices } from "@/lib/legal-office-access";
 import { AppShell } from "@/components/app-shell";
 import { requireSession, isStaff } from "@/lib/auth";
 import { logout } from "../actions";
@@ -55,10 +56,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   const profileUser = session.role === "asesor" || session.role === "admin" || session.role === "administrativo" || session.role === "legal" ? await getUser(session.username) : null;
 
+  const extraOffices = profileUser && session.role === "legal" ? await listActiveLegalOffices(profileUser) : [];
+  const homeOffice = extraOffices.length && profileUser?.officeId
+    ? (profileUser.officeId === office?.id ? office : await getOffice(profileUser.officeId))
+    : null;
+  const switcherOffices = homeOffice ? [homeOffice, ...extraOffices].map(({ id, name }) => ({ id, name })) : [];
+
   return (
     <AppShell
       user={{ name: session.name, username: session.username, role: session.role, officeName: office?.name, platformAdmin: session.platformAdmin, avatarUrl: profileUser?.advisorProfile?.photoId ? `/api/profile/avatar?id=${encodeURIComponent(profileUser.advisorProfile.photoId)}` : undefined }}
       links={links}
+      officeSwitcher={switcherOffices.length > 1 && session.officeId
+        ? { offices: switcherOffices, activeOfficeId: session.officeId }
+        : undefined}
       logoutAction={logout}
     >
       {children}

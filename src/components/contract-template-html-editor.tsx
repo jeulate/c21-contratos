@@ -30,8 +30,8 @@ function EditorTool({ label, title, command, run }: { label: string; title: stri
   return <button type="button" title={title} aria-label={title} onMouseDown={(event) => event.preventDefault()} onClick={() => run(command, command === "formatBlock" ? label : undefined)} className="btn-ghost h-9 min-w-9 rounded-md px-2.5 py-1.5 text-sm">{label}</button>;
 }
 
-export function ContractTemplateHtmlEditor({ version }: { version: ContractTemplateVersion }) {
-  const [state, action] = useFormState<FormState, FormData>(saveHtmlContractTemplateAction, {});
+export function ContractTemplateHtmlEditor({ version, officeId }: { version: ContractTemplateVersion; officeId?: string }) {
+  const [state, action] = useFormState<FormState, FormData>(saveHtmlContractTemplateAction.bind(null, officeId), {});
   const initial = splitStyles(version.htmlContent ?? "");
   const [content, setContent] = useState(initial.content);
   const [styles, setStyles] = useState(version.htmlStyles ?? initial.styles);

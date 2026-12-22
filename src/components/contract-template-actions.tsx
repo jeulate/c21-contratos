@@ -7,8 +7,8 @@ import { activateContractTemplateAction, deleteContractTemplateAction, uploadCon
 import { SubmitButton } from "./submit-button";
 import { TEMPLATE_CONTRACT_TYPES } from "@/lib/contract-types";
 
-export function TemplateUploadForm({ selectedType }: { selectedType?: string }) {
-  const [state, action] = useFormState<FormState, FormData>(uploadContractTemplateAction, {});
+export function TemplateUploadForm({ selectedType, officeId }: { selectedType?: string; officeId?: string }) {
+  const [state, action] = useFormState<FormState, FormData>(uploadContractTemplateAction.bind(null, officeId), {});
   return (
     <form action={action} className="panel grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
       <div className="sm:col-span-2">
@@ -108,8 +108,8 @@ export function DeleteTemplateForm({ id, version, compact = false, fileName }: {
   );
 }
 
-export function TemplateRevisionForm({ id, tipo }: { id: string; tipo: string }) {
-  const [state, action] = useFormState<FormState, FormData>(uploadContractTemplateAction, {});
+export function TemplateRevisionForm({ id, tipo, officeId }: { id: string; tipo: string; officeId?: string }) {
+  const [state, action] = useFormState<FormState, FormData>(uploadContractTemplateAction.bind(null, officeId), {});
   return (
     <form action={action} className="mt-4 grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4 dark:border-carbon-800 dark:bg-carbon-950 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <input type="hidden" name="tipo" value={tipo} />

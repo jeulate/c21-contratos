@@ -1,12 +1,14 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE, Role, Session, verifySession } from "./session";
+import { COOKIE, Role, Session, verifyLegalOffice, verifySession } from "./session";
 import { getUser } from "./users";
 import { ensureOfficeTenancyInitialized, getOffice, isOfficeAccessActive, isPlatformAdminUsername } from "./offices";
+import { getLegalOfficeIds, LEGAL_OFFICE_COOKIE } from "./legal-office-access";
 import { runWithTenantContext } from "./redis";
 
 export async function getSession(): Promise<Session | null> {
-  const tokenSession = await verifySession((await cookies()).get(COOKIE)?.value);
+  const cookieStore = await cookies();
+  const tokenSession = await verifySession(cookieStore.get(COOKIE)?.value);
   if (!tokenSession) return null;
   await ensureOfficeTenancyInitialized();
   const user = await getUser(tokenSession.username);
@@ -15,7 +17,15 @@ export async function getSession(): Promise<Session | null> {
   const platformAdmin = isPlatformAdminUsername(user.username) || user.platformAdmin === true;
   if (!platformAdmin && !isOfficeAccessActive(office)) return null;
   if (!office) return null;
-  return { username: user.username, name: user.name, role: user.role, officeId: office.id, platformAdmin };
+  let activeOfficeId = office.id;
+  const selectedOfficeId = await verifyLegalOffice(cookieStore.get(LEGAL_OFFICE_COOKIE)?.value, user.username);
+  if (selectedOfficeId && selectedOfficeId !== office.id) {
+    if (!(await getLegalOfficeIds(user)).includes(selectedOfficeId)) return null;
+    const selectedOffice = await getOffice(selectedOfficeId);
+    if (!isOfficeAccessActive(selectedOffice)) return null;
+    activeOfficeId = selectedOfficeId;
+  }
+  return { username: user.username, name: user.name, role: user.role, officeId: activeOfficeId, platformAdmin };
 }
 
 /** Exige sesión y, opcionalmente, uno de los roles indicados. */
