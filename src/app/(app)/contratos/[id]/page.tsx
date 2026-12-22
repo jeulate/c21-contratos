@@ -3,7 +3,7 @@ import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { getUser } from "@/lib/users";
 import { notFound } from "next/navigation";
 import { requireSession, isStaff, canReviewContracts, withSessionTenant } from "@/lib/auth";
-import { allowedContractTransitions, getContract, isSignedEvidenceSubmissionLocked } from "@/lib/contracts";
+import { allowedContractTransitions, getContract, isSignedEvidenceSubmissionLocked, listSignedEvidenceReminderHistory } from "@/lib/contracts";
 import { ContractForm } from "@/components/contract-form";
 import { StateBadge } from "@/components/badge";
 import { ContractStatePanel } from "@/components/contract-state-panel";
@@ -37,6 +37,30 @@ export default async function ContratoPage({ params, searchParams }: { params: P
     return <AdvisorProfileRequiredDialog purpose="review" />;
   }
   const [formOptions, currencyCatalog] = await Promise.all([getContractFormOptions(), getCurrencyCatalog()]);
+  const reminders = await listSignedEvidenceReminderHistory(c.id);
+  const senders = new Map(await Promise.all([...new Set(reminders.map(({ by }) => by))].map(async (username) => {
+    const user = await getUser(username);
+    return [username, user?.name ?? username] as const;
+  })));
+  const timeline = [
+    ...c.history.map((entry, index) => ({
+      ...entry,
+      changes: entry.changes.map((change) => change
+        .replace(/^Cambi[?�] estado de /u, "Cambió estado de ")
+        .replace(/^Motivo: Aprobaci[?�]n ficticia para prueba local\.$/u, "Motivo: Aprobación ficticia para prueba local.")),
+      key: `history-${index}`,
+      isInitial: index === 0,
+      isReminder: false,
+    })),
+    ...reminders.map((reminder) => ({
+      at: reminder.at,
+      by: reminder.by,
+      changes: ["Recordatorio de respaldo enviado", reminder.message],
+      key: reminder.id,
+      isInitial: false,
+      isReminder: true,
+    })),
+  ].reverse().sort((a, b) => b.at.localeCompare(a.at));
   const observations = c.observations?.length ? c.observations : c.observacion ? [{
     id: `legacy-${c.id}`,
     message: c.observacion,
@@ -80,16 +104,16 @@ export default async function ContratoPage({ params, searchParams }: { params: P
             {c.templateVersionId
               ? <ContractDocumentPreview contractId={c.id} canDownload />
               : <section className="panel p-5">
-                <h2 className="text-sm font-semibold text-ink dark:text-white">Contrato aprobado y firmado</h2>
+                <h2 className="text-sm font-semibold text-ink dark:text-white">Contrato aprobado</h2>
                 <p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">No hay una plantilla Word versionada asociada a este contrato para mostrar o descargar el documento.</p>
               </section>}
           </div>
           <div className="space-y-5">
             <section className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
               <h2 className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">Contrato aprobado por Legal</h2>
-              <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200">El documento está firmado y listo para impresión. Los datos quedaron bloqueados.</p>
+              <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200">El documento está aprobado y listo para impresión. Los datos quedaron bloqueados.</p>
             </section>
-            <ContractDetailsSummary contract={c} title="Información aprobada" subtitle="Datos finales del contrato aprobado y firmado por Legal." emphasizeInternalData={isStaff(s)} />
+            <ContractDetailsSummary contract={c} title="Información aprobada" subtitle="Datos finales del contrato aprobado por Legal." emphasizeInternalData={isStaff(s)} />
           </div>
         </> : s.role === "asesor" && c.estado === "observado" ? <div>
           <ContractDetailsSummary contract={c} emphasizeInternalData={isStaff(s)} />
@@ -108,7 +132,7 @@ export default async function ContratoPage({ params, searchParams }: { params: P
       </div>
       {staff && <ContractEvidenceGallery contractId={c.id} evidencias={c.evidencias ?? []} />}
       {s.role === "asesor" && c.estado === "firmado" && c.evidencias?.length ? <ContractEvidenceGallery contractId={c.id} evidencias={c.evidencias ?? []} /> : null}
-      {c.estado === "firmado" && s.role === "asesor" && <SignedContractEvidenceUploader contractId={c.id} existingCount={c.evidenciasFirmadas?.length ?? 0} locked={isSignedEvidenceSubmissionLocked(c)} replacementCount={c.signedEvidenceStatus === "reupload-requested" ? Math.max(c.signedEvidenceReplacementsPending ?? 1, 1) : 0} />}
+      {c.estado === "firmado" && s.role === "asesor" && <div id="respaldo-firmado" className="scroll-mt-24"><SignedContractEvidenceUploader contractId={c.id} existingCount={c.evidenciasFirmadas?.length ?? 0} locked={isSignedEvidenceSubmissionLocked(c)} replacementCount={c.signedEvidenceStatus === "reupload-requested" ? Math.max(c.signedEvidenceReplacementsPending ?? 1, 1) : 0} /></div>}
       {c.estado === "firmado" && c.evidenciasFirmadas?.length ? <ContractEvidenceGallery contractId={c.id} evidencias={c.evidenciasFirmadas ?? []} title="Fotografías del contrato firmado" showUploadDetails canRequestReplacement={s.role === "admin" || s.role === "legal"} /> : null}
       {s.role === "asesor" && c.estado === "observado" && <ContractForm contract={c} currencyCatalog={currencyCatalog} formOptions={formOptions} canManageState={false} evidenceSessionId={crypto.randomUUID()} />}
       {s.role === "asesor" && c.estado !== "firmado" && c.templateVersionId && <ContractDocumentPreview contractId={c.id} canDownload={false} />}
@@ -123,21 +147,25 @@ export default async function ContratoPage({ params, searchParams }: { params: P
             <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Fechas y horas en la zona horaria de Bolivia.</p>
           </div>
           <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-medium text-ink-mute dark:bg-carbon-800 dark:text-carbon-300">
-            {c.history.length} {c.history.length === 1 ? "registro" : "registros"}
+            {timeline.length} {timeline.length === 1 ? "registro" : "registros"}
           </span>
         </div>
         <ol className="mt-4 space-y-0">
-          {[...c.history].map((entry, originalIndex) => ({ entry, originalIndex })).reverse().map(({ entry, originalIndex }, index) => {
+          {timeline.map((entry, index) => {
             const transition = entry.changes.find((change) => /^Cambió estado de .+ a .+$/i.test(change));
             const status = transition?.match(/ a (.+)$/i)?.[1]?.trim().toLocaleLowerCase("es");
-            const isInitial = originalIndex === 0;
+            const { isInitial, isReminder } = entry;
+            const visibleStatus = status === "firmado" ? "aprobado" : status;
             const title = isInitial
               ? "Contrato enviado a revisión"
               : status
-                ? `Contrato ${status}`
+                ? `Contrato ${visibleStatus}`
                 : entry.changes[0] ?? "Contrato actualizado";
-            const badge = isInitial ? "Enviado" : status ? status[0].toLocaleUpperCase("es") + status.slice(1) : "Actualización";
-            const actor = entry.by === c.asesor ? c.asesorNombre : entry.by;
+            const badge = isReminder ? "Notificación" : isInitial ? "Enviado" : visibleStatus ? visibleStatus[0].toLocaleUpperCase("es") + visibleStatus.slice(1) : "Actualización";
+            const sender = senders.get(entry.by);
+            const actor = isReminder
+              ? `Enviado por ${sender && sender !== entry.by ? `${sender} (@${entry.by})` : entry.by}`
+              : entry.by === c.asesor ? c.asesorNombre : entry.by;
             const dotStyle = status === "firmado"
               ? "bg-emerald-500"
               : status === "observado"
@@ -157,10 +185,10 @@ export default async function ContratoPage({ params, searchParams }: { params: P
               : entry.changes.filter((change) => change !== transition && change !== entry.changes[0]);
 
             return (
-              <li key={`${entry.at}-${index}`} className="relative flex gap-3 pb-5 last:pb-0">
+              <li key={entry.key} className="relative flex gap-3 pb-5 last:pb-0">
                 <div className="relative flex w-5 shrink-0 justify-center">
                   <span className={`relative z-10 mt-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white dark:ring-carbon-900 ${dotStyle}`} />
-                  {index < c.history.length - 1 && <span className="absolute top-4 h-full w-px bg-stone-200 dark:bg-carbon-700" />}
+                  {index < timeline.length - 1 && <span className="absolute top-4 h-full w-px bg-stone-200 dark:bg-carbon-700" />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

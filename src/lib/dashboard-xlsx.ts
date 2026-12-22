@@ -67,7 +67,7 @@ function lineChartXml(activity: DashboardXlsxInput["activity"], startRow: number
   const categoryFormula = `Dashboard!$A$${startRow}:$A$${endRow}`;
   const series = [
     { name: "Registrados", column: "B", values: activity.map((point) => point.created), color: "BEAF87" },
-    { name: "Firmados", column: "C", values: activity.map((point) => point.signed), color: "64748B" },
+    { name: "Aprobados", column: "C", values: activity.map((point) => point.signed), color: "64748B" },
   ];
   const seriesXml = series.map((item, index) => `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>
 <c:tx><c:strRef><c:f>Dashboard!$${item.column}$${startRow - 1}</c:f>${stringCache([item.name])}</c:strRef></c:tx>
@@ -143,7 +143,7 @@ export async function buildDashboardXlsx(input: DashboardXlsxInput) {
     ...input.metrics.map((metric) => [metric.label, metric.value]),
     [],
     [],
-    ["Periodo", "Registrados", "Firmados", null, "Estado", "Cantidad"],
+    ["Periodo", "Registrados", "Aprobados", null, "Estado", "Cantidad"],
     ...Array.from({ length: Math.max(activity.length, statuses.length) }, (_, index) => [
       activity[index]?.label ?? null,
       activity[index]?.created ?? null,

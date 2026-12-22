@@ -20,7 +20,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
 
   const { id, evidenceId } = await params;
   const contract = await getContract(id);
-  if (!contract || contract.estado !== "firmado") return new NextResponse("Contrato firmado no encontrado.", { status: 404 });
+  if (!contract || contract.estado !== "firmado") return new NextResponse("Contrato aprobado no encontrado.", { status: 404 });
   const evidence = contract.evidenciasFirmadas?.find((item) => item.id === evidenceId);
   if (!evidence) return new NextResponse("La fotografía ya no está asociada al contrato.", { status: 404 });
 
