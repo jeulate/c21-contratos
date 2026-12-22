@@ -49,7 +49,7 @@ export default async function ContractTemplateTypePage({ params }: { params: Pro
       </div>
     </div>
 
-    <TemplateUploadForm selectedType={type.id} />
+    <TemplateUploadForm officeId={session.officeId} selectedType={type.id} />
 
     <section className="panel overflow-hidden">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6">
@@ -87,9 +87,9 @@ export default async function ContractTemplateTypePage({ params }: { params: Pro
                   <summary className="cursor-pointer text-sm font-medium text-ink dark:text-white">Crear una revisión Word</summary>
                   <p className="mt-2 text-sm text-ink-mute dark:text-carbon-400">Sube un Word actualizado para guardarlo como una nueva versión borrador.</p>
                   {version.contentBase64 && <a className="btn-ghost mt-3 text-xs" href={`/api/plantillas/${version.id}`}>Descargar para editar</a>}
-                  <TemplateRevisionForm id={version.id} tipo={type.id} />
+                  <TemplateRevisionForm officeId={session.officeId} id={version.id} tipo={type.id} />
                 </details>
-                <ContractTemplateHtmlEditor version={version} />
+                <ContractTemplateHtmlEditor officeId={session.officeId} version={version} />
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4 dark:border-carbon-800">
                   {version.status !== "activa" ? <ActivateTemplateForm id={version.id} /> : <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">Versión activa para contratos nuevos</span>}
                   {removable ? <DeleteTemplateForm id={version.id} version={version.version} fileName={version.fileName} /> : <span className="text-right text-xs text-ink-mute dark:text-carbon-400">{version.status === "activa" ? "No se puede eliminar la versión activa." : `Conservada porque tiene ${usedBy} ${usedBy === 1 ? "referencia" : "referencias"}.`}</span>}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { LegalOfficeSwitcher } from "@/components/legal-office-forms";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { Role } from "@/lib/session";
 import { SessionActivityMonitor } from "@/components/session-activity-monitor";
@@ -61,11 +62,13 @@ export function AppShell({
   user,
   links,
   logoutAction,
+  officeSwitcher,
 }: {
   children: React.ReactNode;
   user: { name: string; username: string; role: Role; officeName?: string; platformAdmin?: boolean; avatarUrl?: string };
   links: AppLink[];
   logoutAction: () => Promise<void>;
+  officeSwitcher?: { offices: { id: string; name: string }[]; activeOfficeId: string };
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -80,6 +83,18 @@ export function AppShell({
   const parentHref = ["/contratos", "/cierres", "/plantillas"].find((route) => pathname.startsWith(`${route}/`));
   const parentLabel = parentHref && (links.find((link) => link.href === parentHref)?.label ?? pageName[parentHref]);
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+
+  const identity = (
+    <>
+      <div className="hidden text-right sm:block">
+        <p className="max-w-40 truncate text-sm font-semibold text-ink dark:text-white">{user.name}</p>
+        <p className="max-w-48 truncate text-xs text-ink-mute dark:text-carbon-400">{user.platformAdmin ? "Administrador de plataforma" : `${roleName[user.role]} · ${user.officeName ?? ""}`}</p>
+      </div>
+      <div className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-gold-200 bg-gold-50 text-xs font-bold text-gold-700 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-gold-300" aria-label={`Usuario ${user.name}`}>
+        {user.avatarUrl ? <Image src={user.avatarUrl} alt={`Foto de ${user.name}`} fill sizes="40px" unoptimized className="object-cover" /> : initials || "C21"}
+      </div>
+    </>
+  );
 
   return (
     <div className="min-h-screen bg-stone-50 text-ink dark:bg-carbon-950 dark:text-carbon-100 lg:flex">
@@ -174,13 +189,9 @@ export function AppShell({
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeToggle />
             <span className="hidden h-8 w-px bg-stone-200 sm:block dark:bg-carbon-700" />
-            <div className="hidden text-right sm:block">
-              <p className="max-w-40 truncate text-sm font-semibold text-ink dark:text-white">{user.name}</p>
-              <p className="max-w-48 truncate text-xs text-ink-mute dark:text-carbon-400">{user.platformAdmin ? "Administrador de plataforma" : `${roleName[user.role]} · ${user.officeName ?? ""}`}</p>
-            </div>
-            <div className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-gold-200 bg-gold-50 text-xs font-bold text-gold-700 dark:border-gold-500/30 dark:bg-gold-500/10 dark:text-gold-300" aria-label={`Usuario ${user.name}`}>
-              {user.avatarUrl ? <Image src={user.avatarUrl} alt={`Foto de ${user.name}`} fill sizes="40px" unoptimized className="object-cover" /> : initials || "C21"}
-            </div>
+            {officeSwitcher ? (
+              <LegalOfficeSwitcher key={officeSwitcher.activeOfficeId} {...officeSwitcher}>{identity}</LegalOfficeSwitcher>
+            ) : identity}
             <form action={logoutAction}>
               <button type="submit" className="inline-flex h-10 items-center gap-2 rounded-xl px-2.5 text-sm font-medium text-ink-mute transition hover:bg-stone-100 hover:text-ink dark:text-carbon-400 dark:hover:bg-carbon-800 dark:hover:text-white" aria-label="Cerrar sesión">
                 <Icon name="logout" className="h-[18px] w-[18px]" /><span className="hidden xl:inline">Salir</span>

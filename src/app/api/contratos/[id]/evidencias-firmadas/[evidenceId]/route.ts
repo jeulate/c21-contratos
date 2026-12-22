@@ -1,3 +1,5 @@
+import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
+import { getUser } from "@/lib/users";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
@@ -12,6 +14,9 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   if (!session) return new NextResponse("No autorizado.", { status: 401 });
   return withSessionTenant(session, async () => {
   if (session.role !== "admin" && session.role !== "legal") return new NextResponse("Solo Legal o Administración puede solicitar el reemplazo de una fotografía.", { status: 403 });
+  if (session.role === "legal" && !isAdvisorProfileComplete((await getUser(session.username))?.advisorProfile)) {
+    return new NextResponse("Completa tu perfil personal antes de solicitar el reemplazo.", { status: 403 });
+  }
 
   const { id, evidenceId } = await params;
   const contract = await getContract(id);
