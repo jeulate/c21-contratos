@@ -10,9 +10,14 @@ import { formatBoliviaDateTime } from "@/lib/format-date-time";
 
 const statusPresentation: Record<AdvisorReviewNotification["status"], { label: string; className: string }> = {
   observado: { label: "Observación", className: "bg-amber-100 text-amber-900 dark:bg-gold-500/15 dark:text-gold-200" },
+  respaldo: { label: "Respaldo pendiente", className: "border border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-600 dark:bg-rose-950 dark:text-rose-200" },
   firmado: { label: "Aprobado", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" },
   anulado: { label: "Rechazado", className: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200" },
 };
+
+function notificationHref(notification: AdvisorReviewNotification) {
+  return `/contratos/${notification.contractId}${notification.status === "respaldo" ? "#respaldo-firmado" : ""}`;
+}
 
 export function AdvisorReviewNotifications({
   notifications,
@@ -37,7 +42,7 @@ export function AdvisorReviewNotifications({
     setError("");
     try {
       await markAdvisorReviewNotificationReadAction(notification.id);
-      router.push(`/contratos/${notification.contractId}`);
+      router.push(notificationHref(notification));
     } catch {
       setReadIds(previous);
       setError("No se pudo actualizar el aviso. Intenta nuevamente.");
@@ -61,7 +66,7 @@ export function AdvisorReviewNotifications({
       {unread.length ? <ul className="divide-y divide-stone-100 dark:divide-carbon-800">
         {unread.map((notification) => {
           const status = statusPresentation[notification.status];
-          const href = `/contratos/${notification.contractId}`;
+          const href = notificationHref(notification);
           return <li key={notification.id}>
             <a
               href={href}
@@ -81,7 +86,7 @@ export function AdvisorReviewNotifications({
         })}
       </ul> : <div className="px-5 py-9 text-center sm:px-6">
         <p className="text-sm font-medium text-ink dark:text-white">No tienes actualizaciones pendientes.</p>
-        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Las observaciones, aprobaciones y rechazos nuevos aparecerán aquí.</p>
+        <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Las revisiones y los recordatorios de respaldo aparecerán aquí.</p>
       </div>}
       {allUnread.length > unread.length && <div className="border-t border-stone-100 bg-stone-50/60 px-5 py-3 dark:border-carbon-800 dark:bg-carbon-950/40 sm:px-6"><Link href="/contratos" className="text-sm font-semibold text-gold-700 underline decoration-gold-300 underline-offset-4 dark:text-gold-300">Ver las {allUnread.length - unread.length} actualizaciones restantes →</Link></div>}
     </section>

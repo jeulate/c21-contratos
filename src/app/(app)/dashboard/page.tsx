@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { requireSession, withSessionTenant } from "@/lib/auth";
-import { listAdvisorReviewNotifications, listContracts, listReadAdvisorReviewNotifications, type Contract } from "@/lib/contracts";
+import { listAdvisorContractNotifications, listContracts, listReadAdvisorReviewNotifications, type Contract } from "@/lib/contracts";
 import { typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
@@ -80,10 +80,10 @@ function TrendChart({ data }: { data: { label: string; created: number; signed: 
     <section className="panel min-h-[330px] min-w-0 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-sm font-semibold text-ink dark:text-white">Actividad de contratos</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Registros y firmas a lo largo del periodo</p></div>
-        <div className="flex gap-4 text-xs text-ink-mute dark:text-carbon-400"><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-gold-500" />Registrados</span><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-slate-500" />Firmados</span></div>
+        <div className="flex gap-4 text-xs text-ink-mute dark:text-carbon-400"><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-gold-500" />Registrados</span><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-slate-500" />Aprobados</span></div>
       </div>
       <div className="mt-5 overflow-hidden">
-        <svg viewBox="0 0 760 250" role="img" aria-label="Gráfico de contratos registrados y firmados en el periodo" className="h-60 w-full overflow-visible">
+        <svg viewBox="0 0 760 250" role="img" aria-label="Gráfico de contratos registrados y aprobados en el periodo" className="h-60 w-full overflow-visible">
           {guideValues.map((value, index) => {
             const gy = 202 - (value / max) * 158;
             return <g key={`${value}-${index}`}><line x1="38" x2="728" y1={gy} y2={gy} stroke="currentColor" className="text-stone-200 dark:text-carbon-800" strokeDasharray="3 5" /><text x="4" y={gy + 4} className="fill-ink-mute text-[11px] dark:fill-carbon-500">{value}</text></g>;
@@ -244,7 +244,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (session.role === "asesor") {
     const contracts = await listContracts({ asesor: session.username });
     const [reviewNotifications, readReviewNotificationIds] = await Promise.all([
-      Promise.resolve(listAdvisorReviewNotifications(contracts)),
+      listAdvisorContractNotifications(contracts),
       listReadAdvisorReviewNotifications(session.username),
     ]);
     const office = session.officeId ? await getOffice(session.officeId) : null;
@@ -365,9 +365,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </form>
         <div className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Contratos registrados" value={createdInRange.length} sub="Registrados dentro del periodo" kind="documents" trend={{ values: createdMetricTrend, change: monthChange(createdMetricTrend) }} />
-          <MetricCard label="Firmados en el periodo" value={signedInRange.length} sub="Según fecha de aprobación legal" kind="signed" trend={{ values: signedMetricTrend, change: monthChange(signedMetricTrend) }} />
+          <MetricCard label="Aprobados en el periodo" value={signedInRange.length} sub="Según fecha de aprobación legal" kind="signed" trend={{ values: signedMetricTrend, change: monthChange(signedMetricTrend) }} />
           <MetricCard label="En revisión" value={reviewingInRange.length} sub="Pendientes entre los registros del periodo" kind="review" trend={{ values: reviewMetricTrend, change: monthChange(reviewMetricTrend) }} inverseTrend />
-          <MetricCard label="Monto firmado" value={`Bs. ${signedBob.toLocaleString("es-BO", { maximumFractionDigits: 2 })}`} sub={signedWithoutRate ? `${signedWithoutRate} contrato(s) excluido(s): divisa sin equivalencia configurada` : "Equivalente consolidado en bolivianos"} kind="money" detail={`USD ${signedUsd.toLocaleString("es-BO", { maximumFractionDigits: 2 })} · T.C. ${exchangeRate.toLocaleString("es-BO", { maximumFractionDigits: 4 })} Bs./USD`} trend={{ values: signedAmountMetricTrend, change: monthChange(signedAmountMetricTrend) }} />
+          <MetricCard label="Monto aprobado" value={`Bs. ${signedBob.toLocaleString("es-BO", { maximumFractionDigits: 2 })}`} sub={signedWithoutRate ? `${signedWithoutRate} contrato(s) excluido(s): divisa sin equivalencia configurada` : "Equivalente consolidado en bolivianos"} kind="money" detail={`USD ${signedUsd.toLocaleString("es-BO", { maximumFractionDigits: 2 })} · T.C. ${exchangeRate.toLocaleString("es-BO", { maximumFractionDigits: 4 })} Bs./USD`} trend={{ values: signedAmountMetricTrend, change: monthChange(signedAmountMetricTrend) }} />
         </div>
       </section>
 

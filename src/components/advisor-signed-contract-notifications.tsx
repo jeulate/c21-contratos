@@ -50,7 +50,7 @@ export function AdvisorSignedContractNotifications({
   }
 
   return (
-    <section aria-label="Contratos firmados pendientes de revisar" aria-live="polite" className="panel overflow-hidden border border-emerald-200 dark:border-emerald-500/30">
+    <section aria-label="Contratos aprobados pendientes de revisar" aria-live="polite" className="panel overflow-hidden border border-emerald-200 dark:border-emerald-500/30">
       <div className="flex flex-col gap-3 border-b border-emerald-100 bg-emerald-50/80 px-5 py-4 dark:border-carbon-800 dark:bg-emerald-500/10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
@@ -60,7 +60,7 @@ export function AdvisorSignedContractNotifications({
             </svg>
           </span>
           <div>
-            <h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-100">Contratos aprobados y firmados</h2>
+            <h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-100">Contratos aprobados</h2>
             <p className="mt-1 text-sm text-emerald-900/90 dark:text-carbon-200">Abre o descarga cada documento para retirar su aviso de esta lista.</p>
           </div>
         </div>
@@ -76,7 +76,7 @@ export function AdvisorSignedContractNotifications({
           <li key={contract.id} role="status" className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-stone-50/70 dark:hover:bg-carbon-800/30 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink dark:text-white">{contract.cliente} <span className="font-normal text-ink-mute dark:text-carbon-400">·</span> {contract.propiedad}</p>
-              <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200">Firmado por Legal y listo para imprimir.</p>
+              <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200">Aprobado por Legal y listo para imprimir.</p>
               <p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">
                 Código {contract.id} · {typeLabel(contract.tipo)} · {new Date(contract.updatedAt).toLocaleString("es-BO")}
               </p>

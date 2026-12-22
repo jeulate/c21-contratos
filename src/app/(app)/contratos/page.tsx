@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireSession, isStaff, withSessionTenant } from "@/lib/auth";
-import { listContracts, listReadSignedContractNotifications } from "@/lib/contracts";
+import { listContracts, listReadSignedContractNotifications, needsSignedEvidence } from "@/lib/contracts";
 import { TEMPLATE_CONTRACT_TYPES, STATES, typeLabel } from "@/lib/contract-types";
 import { contractListParams, selectContractList, validContractListPeriod, type ContractListFilters } from "@/lib/contract-list-filters";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
@@ -8,6 +8,9 @@ import { CorporateSelect } from "@/components/corporate-select";
 import { StateBadge } from "@/components/badge";
 import { AdvisorObservationNotifications } from "@/components/advisor-observation-notifications";
 import { AdvisorSignedContractNotifications } from "@/components/advisor-signed-contract-notifications";
+
+import { ContractActionIcon, contractActionClass } from "@/components/contract-action-icon";
+import { SignedEvidenceReminderButton } from "@/components/signed-evidence-reminder-button";
 
 const pageSizeOptions = [10, 20, 50, 100];
 
@@ -123,7 +126,7 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
             <tr>
               <th className="th">Código</th><th className="th">Tipo</th><th className="th">Cliente</th>
               <th className="th">Propiedad</th>{staff && <th className="th">Asesor</th>}
-              <th className="th">Monto</th><th className="th">Estado</th><th className="th">Respaldo</th><th className="th">Fecha</th>
+              <th className="th">Monto</th><th className="th">Estado</th><th className="th">Respaldo</th><th className="th">Fecha</th><th scope="col" className="th">Acciones</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100 dark:divide-carbon-800">
@@ -138,28 +141,38 @@ export default async function ContratosPage({ searchParams }: { searchParams: Pr
                 <td className="td"><StateBadge id={c.estado} /></td>
                 <td className="td">
                   {(c.evidenciasFirmadas?.length ?? 0) > 0 ? (
-                    <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                      Cargado · {c.evidenciasFirmadas?.length}
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
+                      <ContractActionIcon name="check" /> Cargado · {c.evidenciasFirmadas?.length}
                     </span>
                   ) : c.estado === "firmado" ? (
-                    <Link
-                      href={"/contratos/" + c.id}
-                      className="whitespace-nowrap font-medium text-amber-800 underline decoration-amber-500 underline-offset-2 hover:text-amber-950 dark:text-gold-300 dark:hover:text-gold-100"
-                      title="Debe cargar la documentación de respaldo"
-                    >
-                      Debe cargar respaldo
-                    </Link>
+                    s.role === "asesor" && needsSignedEvidence(c) ? (
+                      <Link href={`/contratos/${c.id}#respaldo-firmado`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-300 bg-rose-100 px-2.5 py-1.5 text-xs font-semibold text-rose-950 hover:bg-rose-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-rose-400 dark:bg-rose-300 dark:text-rose-950 dark:hover:bg-rose-200">
+                        <ContractActionIcon name="upload" /> Cargar respaldo
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-950 dark:border-rose-600 dark:bg-rose-950 dark:text-rose-200">
+                        <ContractActionIcon name="upload" /> Pendiente de carga
+                      </span>
+                    )
                   ) : c.estado === "anulado" ? (
-                    <span className="whitespace-nowrap text-xs text-ink-mute dark:text-carbon-400">No requerido</span>
+                    <span className="whitespace-nowrap text-xs font-medium text-ink-soft dark:text-carbon-200">No requerido</span>
                   ) : (
-                    <span className="whitespace-nowrap text-xs text-ink-mute dark:text-carbon-400">Pendiente de firma</span>
+                    <span className="whitespace-nowrap text-xs font-medium text-ink-soft dark:text-carbon-200">Pendiente de aprobación</span>
                   )}
                 </td>
                 <td className="td tabular-nums">{c.fecha}</td>
+                <td className="td">
+                  <div className="flex items-start gap-1">
+                    <Link href={`/contratos/${c.id}`} className={contractActionClass} title="Ver contrato" aria-label={`Ver contrato ${c.id}`}>
+                      <ContractActionIcon name="view" />
+                    </Link>
+                    {staff && needsSignedEvidence(c) && <SignedEvidenceReminderButton id={c.id} officeId={s.officeId} />}
+                  </div>
+                </td>
               </tr>
             ))}
             {!rows.length && (
-              <tr><td colSpan={staff ? 9 : 8} className="td py-12 text-center text-ink-mute dark:text-carbon-400">
+              <tr><td colSpan={staff ? 10 : 9} className="td py-12 text-center text-ink-mute dark:text-carbon-400">
                 {all.length ? "Ningún contrato coincide con el filtro." : "Aún no hay contratos. Crea el primero con «Nuevo contrato»."}
               </td></tr>
             )}

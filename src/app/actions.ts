@@ -14,7 +14,7 @@ import { AdvisorProfile, checkPassword, createUser, getUser, listUsers, patchUse
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
-import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markAdvisorReviewNotificationAsRead, markSignedContractNotificationAsRead, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
+import { changeContractState, ContractInput, createContract, getContract, isSignedEvidenceSubmissionLocked, listContracts, markAdvisorReviewNotificationAsRead, markSignedContractNotificationAsRead, needsSignedEvidence, sendSignedEvidenceReminder, submitSignedContractEvidence, updateContract, validateAdditionalOwners, validateExtras } from "@/lib/contracts";
 import { activateTemplateVersion, createTemplateVersion, deleteTemplateVersion, getActiveTemplate, getTemplateVersion, listTemplateVersions } from "@/lib/contract-templates";
 import { canChooseContractCurrency, deleteCurrencyDefinition, getAdvisorCurrencyChangeAllowed, getContractCurrency, getCurrencyCatalog, getCurrencyDefinition, setAdvisorCurrencyChangeAllowed, setContractCurrency, setCurrencyDefinition } from "@/lib/contract-currencies";
 import { getContractFormOptions, setContractFormOptions } from "@/lib/contract-form-options";
@@ -233,7 +233,7 @@ export async function saveContract(id: string | null, _: FormState, fd: FormData
     const current = currentContract;
     if (!current || (!isStaff(session) && current.asesor !== session.username)) return { error: "Sin permiso" };
     if (current.estado === "anulado") return { error: "Este contrato fue anulado y ya no se puede editar." };
-    if (session.role === "asesor" && current.estado === "firmado") return { error: "Este contrato ya fue aprobado y firmado por Legal; no se puede modificar." };
+    if (session.role === "asesor" && current.estado === "firmado") return { error: "Este contrato ya fue aprobado por Legal; no se puede modificar." };
     if (session.role === "asesor" && current.estado !== "observado") return { error: "Solo puedes editar el contrato cuando Legal o Administración lo haya observado." };
     let updatedEvidence: typeof current.evidencias;
     let removedEvidence: NonNullable<typeof current.evidencias> = [];
@@ -1221,6 +1221,24 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   return { ok: "Perfil guardado", revision: crypto.randomUUID() };
   });
 }
+export async function notifySignedEvidencePending(id: string, officeId: string | undefined, _: FormState): Promise<FormState> {
+  const session = await requireSession();
+  if (!canReviewContracts(session) || !session.officeId || session.officeId !== officeId) {
+    return { error: "Vuelve a abrir la lista desde la oficina activa para enviar el recordatorio." };
+  }
+  return withSessionTenant(session, async () => {
+    const contract = await getContract(id);
+    if (!contract || !needsSignedEvidence(contract)) return { error: "Este contrato ya no tiene un respaldo pendiente de carga." };
+    const advisor = await getUser(contract.asesor);
+    if (!advisor?.active || advisor.role !== "asesor" || advisor.officeId !== session.officeId) {
+      return { error: "El asesor del contrato no tiene una cuenta activa en esta oficina." };
+    }
+    await sendSignedEvidenceReminder(contract, session.username);
+    revalidatePath("/dashboard");
+    return { ok: "Recordatorio enviado." };
+  });
+}
+
 export async function changeContractStateAction(id: string, _: FormState, fd: FormData): Promise<FormState> {
   const session = await requireSession();
   if (!canReviewContracts(session)) return { error: "No tienes permiso para revisar contratos." };
@@ -1252,7 +1270,7 @@ export async function saveSignedContractEvidenceAction(id: string, fd: FormData)
   return withSessionTenant(session, async () => {
   const contract = await getContract(id);
   if (!contract || contract.asesor !== session.username) return { error: "No se encontró el contrato o no tienes acceso para actualizarlo." };
-  if (contract.estado !== "firmado") return { error: "Solo puedes adjuntar fotografías cuando el contrato está firmado." };
+  if (contract.estado !== "firmado") return { error: "Solo puedes adjuntar fotografías cuando el contrato está aprobado." };
   if (isSignedEvidenceSubmissionLocked(contract)) return { error: "El respaldo está bloqueado. Solicita a Legal o Administración que habilite un reemplazo." };
 
   const sessionId = String(fd.get("sessionId") ?? "");
