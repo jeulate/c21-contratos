@@ -165,6 +165,12 @@ export function AppShell({
             );
           })}
         </nav>
+        <div className="m-3 shrink-0 space-y-3 rounded-2xl border border-stone-200 p-3 dark:border-carbon-700 sm:hidden">
+          <ThemeToggle variant="selector" />
+          <form action={logoutAction}>
+            <button type="submit" className="sidebar-item flex min-h-11 w-full items-center justify-center gap-2 border-t border-stone-200 px-3 py-2.5 text-sm font-medium text-ink-mute dark:border-white/10 dark:text-carbon-300" aria-label="Cerrar sesión"><Icon name="logout" className="h-[18px] w-[18px]" />Cerrar sesión</button>
+          </form>
+        </div>
         <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expandir menú" : "Contraer menú"} aria-pressed={collapsed} title={collapsed ? "Expandir menú" : "Contraer menú"} className="sidebar-item m-3 hidden h-10 shrink-0 items-center justify-center gap-2 border border-stone-200 lg:flex dark:border-carbon-700">
           <Icon name="collapse" className={`h-5 w-5 transition-transform ${collapsed ? "rotate-180" : ""}`} /><span className={collapsed ? "lg:hidden" : "text-xs"}>Contraer menú</span>
         </button>
@@ -172,11 +178,12 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="workspace-header sticky top-3 z-30 mx-3 mt-3 flex min-h-[76px] flex-wrap items-center gap-2 sm:flex-nowrap rounded-[1.5rem] border px-3 py-3 sm:gap-3 sm:px-5 lg:px-6">
+        <header className="workspace-header sticky top-3 z-30 mx-3 mt-3 flex min-h-[68px] flex-nowrap items-center gap-2 sm:min-h-[76px] rounded-[1.5rem] border px-3 py-3 sm:gap-3 sm:px-5 lg:px-6">
           <button onClick={() => setMobileOpen(true)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-200 text-ink-soft hover:bg-stone-50 dark:border-carbon-700 dark:text-carbon-300 dark:hover:bg-carbon-800 lg:hidden" aria-label="Abrir menú">
             <Icon name="menu" />
           </button>
-          <nav aria-label="Miga de pan" className="order-3 w-full min-w-0 text-xs text-ink-mute sm:order-none sm:w-auto sm:text-sm dark:text-carbon-400">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink dark:text-white sm:hidden">{pageTitle}</p>
+          <nav aria-label="Miga de pan" className="hidden min-w-0 text-sm text-ink-mute dark:text-carbon-400 sm:block">
             <ol className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <li className="shrink-0">
                 {pathname === "/dashboard" ? (
@@ -206,13 +213,13 @@ export function AppShell({
             </ol>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-            <ThemeToggle />
+            <span className="hidden sm:inline-flex"><ThemeToggle /></span>
             {notificationFeed && <HeaderNotifications key={`${user.username}:${notificationFeed.officeId}`} {...notificationFeed} officeName={user.officeName} />}
             <span className="hidden h-8 w-px bg-stone-200 sm:block dark:bg-carbon-700" />
             {officeSwitcher ? (
               <LegalOfficeSwitcher key={officeSwitcher.activeOfficeId} {...officeSwitcher}>{identity}</LegalOfficeSwitcher>
             ) : identity}
-            <form action={logoutAction}>
+            <form action={logoutAction} className="hidden sm:block">
               <button type="submit" className="inline-flex h-10 items-center gap-2 rounded-xl px-2.5 text-sm font-medium text-ink-mute transition hover:bg-stone-100 hover:text-ink dark:text-carbon-400 dark:hover:bg-carbon-800 dark:hover:text-white" aria-label="Cerrar sesión">
                 <Icon name="logout" className="h-[18px] w-[18px]" /><span className="hidden xl:inline">Salir</span>
               </button>
