@@ -11,6 +11,7 @@ import { COOKIE, signLegalOffice, signSession, Role } from "@/lib/session";
 import { getLegalOfficeIds, isEligibleLegalAccount, LEGAL_OFFICE_COOKIE, saveLegalOfficeAccess } from "@/lib/legal-office-access";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/session-timeout";
 import { AdvisorProfile, checkPassword, createUser, getUser, listUsers, patchUser, recordUserLogin } from "@/lib/users";
+import { ADVISOR_DOCUMENT_TYPES, initialAdvisorDocumentType, hasValidAdvisorIdentity, normalizeAdvisorIdentityNumber } from "@/lib/advisor-documents";
 import { isAdvisorProfileComplete } from "@/lib/advisor-profile";
 import { CONTRACT_TYPES, TEMPLATE_CONTRACT_TYPES, isTemplateBasedContract, STATES } from "@/lib/contract-types";
 import { getEnabledContractTypeIds, setEnabledContractTypeIds } from "@/lib/contract-availability";
@@ -1181,8 +1182,9 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   const parsed = z
     .object({
       fullName: z.string().trim().min(3, "Indica el nombre legal completo"),
-      identityNumber: z.string().trim().min(3, "Indica el número de cédula"),
-      identityIssuedIn: z.string().trim().min(2, "Indica el lugar de expedición"),
+      identityDocumentType: z.enum(ADVISOR_DOCUMENT_TYPES),
+      identityNumber: z.string().trim().min(1, "Indica el número de documento"),
+      identityIssuedIn: z.string().trim().default(""),
       address: z.string().trim().min(4, "Indica el domicilio"),
       mobile: z.string().trim().min(6, "Indica el teléfono móvil"),
       whatsapp: z.string().trim().min(6, "Indica el WhatsApp"),
@@ -1190,7 +1192,17 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
       photoId: z.string().trim().optional(),
       photoMimeType: z.string().optional(),
     })
-    .safeParse(Object.fromEntries(fd));
+    .superRefine((data, context) => {
+      if (!validOwnerDocument(data.identityNumber, data.identityDocumentType)) {
+        context.addIssue({ code: "custom", path: ["identityNumber"], message: "El número no corresponde al tipo de documento seleccionado." });
+      } else if (!hasValidAdvisorIdentity(data.identityDocumentType, data.identityNumber, data.identityIssuedIn)) {
+        context.addIssue({ code: "custom", path: ["identityIssuedIn"], message: "Indica el lugar de expedición de tu CI." });
+      }
+    })
+    .safeParse({
+      identityDocumentType: initialAdvisorDocumentType(undefined, String(fd.get("identityNumber") ?? "")),
+      ...Object.fromEntries(fd),
+    });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const user = await getUser(session.username);
@@ -1210,6 +1222,8 @@ export async function saveAdvisorProfile(_: FormState, fd: FormData): Promise<Fo
   }
   const profile: AdvisorProfile = {
     ...fields,
+    identityNumber: normalizeAdvisorIdentityNumber(fields.identityNumber, fields.identityDocumentType),
+    identityIssuedIn: fields.identityDocumentType === "CI" ? fields.identityIssuedIn : "",
     photoId: savedPhotoId,
     photoMimeType: savedPhotoMimeType as NonNullable<AdvisorProfile["photoMimeType"]>,
     updatedAt: new Date().toISOString(),
