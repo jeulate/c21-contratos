@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { requireSession, withSessionTenant } from "@/lib/auth";
-import { listAdvisorContractNotifications, listContracts, listReadAdvisorReviewNotifications, type Contract } from "@/lib/contracts";
+import { listContracts, type Contract } from "@/lib/contracts";
 import { typeLabel } from "@/lib/contract-types";
 import { StateBadge } from "@/components/badge";
 import { DashboardDateRangePicker } from "@/components/dashboard-date-range-picker";
@@ -12,45 +12,16 @@ import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
 import { getUser, listUsers } from "@/lib/users";
 import { getOffice, listOffices } from "@/lib/offices";
-import { listClosures, listUnreadClosureReviewNotifications, type Closure } from "@/lib/closures";
+import { listClosures } from "@/lib/closures";
 import { runWithTenantContext } from "@/lib/redis";
 import { PlatformAdminDashboard } from "@/components/platform-admin-dashboard";
+import { ContractActivityChart } from "@/components/contract-activity-chart";
+import { buildContractActivity, resolveContractActivityRange, dashboardDateKey as boliviaDate } from "@/lib/contract-activity";
 import { getCachedOfficeStorageUsage } from "@/lib/contract-evidence";
 
 const timeZone = "America/La_Paz";
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const chartGold = "#BEAF87";
-const chartSlate = "#7c8798";
-
-function isDateInput(value?: string): value is string {
-  if (!value || !datePattern.test(value)) return false;
-  const parsed = new Date(`${value}T12:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
-function boliviaDate(value: Date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
-function shiftDate(date: string, amount: number) {
-  const shifted = new Date(`${date}T12:00:00Z`);
-  shifted.setUTCDate(shifted.getUTCDate() + amount);
-  return shifted.toISOString().slice(0, 10);
-}
-
 function monthKey(value?: string) {
   return value ? boliviaDate(new Date(value)).slice(0, 7) : undefined;
-}
-
-function dayDistance(from: string, to: string) {
-  return Math.floor((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 }
 
 function getSignedAt(contract: Contract) {
@@ -66,53 +37,6 @@ function countBy<T>(items: T[], getKey: (item: T) => string) {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-function TrendChart({ data }: { data: { label: string; created: number; signed: number }[] }) {
-  const max = Math.max(1, ...data.flatMap((item) => [item.created, item.signed]));
-  const x = (index: number) => data.length <= 1 ? 380 : 44 + (index * 672) / (data.length - 1);
-  const y = (value: number) => 202 - (value / max) * 158;
-  const line = (field: "created" | "signed") => data.map((point, index) => `${index ? "L" : "M"} ${x(index)} ${y(point[field])}`).join(" ");
-  const area = (field: "created" | "signed") => `${line(field)} L ${x(data.length - 1)} 210 L ${x(0)} 210 Z`;
-  const guideValues = [0, Math.ceil(max / 2), max];
-
-  return (
-    <section className="panel min-h-[330px] min-w-0 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-sm font-semibold text-ink dark:text-white">Actividad de contratos</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Registros y firmas a lo largo del periodo</p></div>
-        <div className="flex gap-4 text-xs text-ink-mute dark:text-carbon-400"><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-gold-500" />Registrados</span><span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-slate-500" />Aprobados</span></div>
-      </div>
-      <div className="mt-5 overflow-hidden">
-        <svg viewBox="0 0 760 250" role="img" aria-label="Gráfico de contratos registrados y aprobados en el periodo" className="h-60 w-full overflow-visible">
-          {guideValues.map((value, index) => {
-            const gy = 202 - (value / max) * 158;
-            return <g key={`${value}-${index}`}><line x1="38" x2="728" y1={gy} y2={gy} stroke="currentColor" className="text-stone-200 dark:text-carbon-800" strokeDasharray="3 5" /><text x="4" y={gy + 4} className="fill-ink-mute text-[11px] dark:fill-carbon-500">{value}</text></g>;
-          })}
-          <path d={area("created")} fill={chartGold} fillOpacity=".12" />
-          <path d={area("signed")} fill={chartSlate} fillOpacity=".08" />
-          <path d={line("created")} fill="none" stroke={chartGold} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          <path d={line("signed")} fill="none" stroke={chartSlate} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          {data.map((point, index) => <g key={point.label}><circle cx={x(index)} cy={y(point.created)} r="3.5" fill={chartGold} stroke="white" strokeWidth="1.5" /><circle cx={x(index)} cy={y(point.signed)} r="3" fill={chartSlate} stroke="white" strokeWidth="1.5" /><text x={x(index)} y="235" textAnchor="middle" className="fill-ink-mute text-[10px] dark:fill-carbon-500">{point.label}</text></g>)}
-        </svg>
-      </div>
-    </section>
-  );
-}
-
-function PendingContractsPanel({ contracts, title, description }: { contracts: Contract[]; title: string; description: string }) {
-  return <section aria-label={title} className="panel min-w-0 overflow-hidden">
-    <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6"><div className="min-w-0"><h2 className="text-sm font-semibold text-ink dark:text-white">{title}</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">{description}</p></div><span className="shrink-0 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-950 dark:border-gold-300/50 dark:bg-gold-500/25 dark:text-gold-50">{contracts.length}</span></div>
-    {contracts.length ? <ul className="max-h-[224px] divide-y divide-stone-100 overflow-y-auto dark:divide-carbon-800">{contracts.slice(0, 5).map((contract) => <li key={contract.id} className="flex min-w-0 items-center justify-between gap-3 px-5 py-3 sm:px-6"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{contract.cliente}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">#{contract.id} · {contract.asesorNombre}</p></div><Link href={`/contratos/${contract.id}`} className="btn-ghost shrink-0 px-3 py-1.5 text-xs">Revisar</Link></li>)}</ul> : <p className="px-5 py-8 text-center text-sm text-ink-mute dark:text-carbon-400">No hay contratos pendientes de aprobación.</p>}
-    {contracts.length > 5 && <div className="border-t border-stone-100 px-5 py-3 dark:border-carbon-800 sm:px-6"><Link href="/contratos" className="text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los contratos →</Link></div>}
-  </section>;
-}
-
-function PendingClosuresPanel({ closures }: { closures: Closure[] }) {
-  return <section aria-label="Cierres pendientes de aprobación" className="panel min-w-0 overflow-hidden">
-    <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6"><div className="min-w-0"><h2 className="text-sm font-semibold text-ink dark:text-white">Cierres por revisar</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Declaratorias que esperan validación administrativa.</p></div><span className="shrink-0 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-950 dark:border-gold-300/50 dark:bg-gold-500/25 dark:text-gold-50">{closures.length}</span></div>
-    {closures.length ? <ul className="max-h-[224px] divide-y divide-stone-100 overflow-y-auto dark:divide-carbon-800">{closures.slice(0, 5).map((closure) => <li key={closure.id} className="flex min-w-0 items-center justify-between gap-3 px-5 py-3 sm:px-6"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink dark:text-white">{closure.transactionType} · {closure.propertyId}</p><p className="mt-1 truncate text-xs text-ink-mute dark:text-carbon-400">{closure.registeredByName} · {closure.propertyAddress}</p></div><Link href={`/cierres/${closure.id}`} className="btn-ghost shrink-0 px-3 py-1.5 text-xs">Revisar</Link></li>)}</ul> : <p className="px-5 py-8 text-center text-sm text-ink-mute dark:text-carbon-400">No hay cierres pendientes de aprobación.</p>}
-    {closures.length > 5 && <div className="border-t border-stone-100 px-5 py-3 dark:border-carbon-800 sm:px-6"><Link href="/cierres" className="text-xs font-semibold text-gold-700 underline decoration-gold-300 underline-offset-2 dark:text-gold-300">Ver todos los cierres →</Link></div>}
-  </section>;
 }
 
 function BarRanking({ title, data }: { title: string; data: [string, number][] }) {
@@ -243,46 +167,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return withSessionTenant(session, async () => {
   if (session.role === "asesor") {
     const contracts = await listContracts({ asesor: session.username });
-    const [reviewNotifications, readReviewNotificationIds] = await Promise.all([
-      listAdvisorContractNotifications(contracts),
-      listReadAdvisorReviewNotifications(session.username),
-    ]);
     const office = session.officeId ? await getOffice(session.officeId) : null;
     const advisorClosures = office?.closuresEnabled
       ? (await listClosures()).filter((closure) => closure.registeredBy === session.username)
       : [];
-    const closureReviewNotifications = listUnreadClosureReviewNotifications(advisorClosures, session.username);
-    return (
-      <AdvisorDashboard
-        advisorName={session.name}
-        contracts={contracts}
-        reviewNotifications={reviewNotifications}
-        readReviewNotificationIds={readReviewNotificationIds}
-        closureReviewNotifications={closureReviewNotifications}
-        advisorClosures={office?.closuresEnabled ? advisorClosures : null}
-      />
-    );
+    return <AdvisorDashboard advisorName={session.name} contracts={contracts} advisorClosures={office?.closuresEnabled ? advisorClosures : null} />;
   }
   const query = await searchParams;
   const today = boliviaDate(new Date());
-  const currentMonth = `${today.slice(0, 7)}-01`;
-  const period = ["week", "month", "year", "custom"].includes(query.period ?? "") ? query.period! : "year";
-  const hasCustomRange = Boolean(query.from || query.to);
-  const presetFrom = period === "week" ? shiftDate(today, -6) : period === "year" ? `${today.slice(0, 4)}-01-01` : currentMonth;
-  let from = isDateInput(query.from) ? query.from : presetFrom;
-  let to = isDateInput(query.to) ? query.to : today;
-  let rangeError = "";
-  if (from > to) {
-    rangeError = "La fecha inicial debe ser anterior o igual a la fecha final.";
-    from = presetFrom;
-    to = today;
-  }
-
+  const { from, to, period: selectedTab, error: rangeError } = resolveContractActivityRange(query);
   const [allContracts, exchangeRate, users, currencyCatalog] = await Promise.all([listContracts(), getDashboardExchangeRate(), listUsers(), getCurrencyCatalog()]);
-  const office = session.officeId ? await getOffice(session.officeId) : null;
-  const closuresEnabledForOffice = ["admin", "administrativo"].includes(session.role) && Boolean(office?.closuresEnabled);
-  const allClosures = closuresEnabledForOffice ? await listClosures() : [];
-  const pendingClosures = allClosures.filter((closure) => closure.status === "pendiente_revision" || closure.status === "observado").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const isInRange = (value?: string) => Boolean(value && boliviaDate(new Date(value)) >= from && boliviaDate(new Date(value)) <= to);
   const createdInRange = allContracts.filter((contract) => isInRange(contract.createdAt));
   const signedInRange = allContracts.filter((contract) => contract.estado === "firmado" && isInRange(getSignedAt(contract)));
@@ -291,7 +185,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const signedWithoutRate = signedInRange.filter((contract) => !bobPerCurrency.has(contract.moneda)).length;
   const signedBob = signedInRange.reduce((sum, contract) => sum + contract.monto * (bobPerCurrency.get(contract.moneda) ?? 0), 0);
   const signedUsd = signedBob / exchangeRate;
-  const comparisonMonths = metricMonths(to.slice(0, 7));
+  const comparisonMonths = metricMonths((to > today ? today : to).slice(0, 7));
   const monthlyCreated = new Map(comparisonMonths.map((month) => [month, 0]));
   const monthlySigned = new Map(comparisonMonths.map((month) => [month, 0]));
   const monthlyReview = new Map(comparisonMonths.map((month) => [month, 0]));
@@ -318,32 +212,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const advisorByUsername = new Map(users.filter((user) => user.role === "asesor").map((user) => [user.username, user]));
   const recent = [...createdInRange].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
 
-  const totalDays = Math.max(1, dayDistance(from, to) + 1);
-  const bucketCount = Math.min(8, totalDays);
-  const trend = Array.from({ length: bucketCount }, (_, index) => {
-    const startOffset = Math.floor(index * totalDays / bucketCount);
-    const endOffset = Math.max(startOffset, Math.floor((index + 1) * totalDays / bucketCount) - 1);
-    const start = shiftDate(from, startOffset);
-    return { start, end: shiftDate(from, endOffset), label: new Intl.DateTimeFormat("es-BO", { timeZone, day: "2-digit", month: "short" }).format(new Date(`${start}T12:00:00Z`)), created: 0, signed: 0 };
-  });
-  const bucketFor = (date: string) => {
-    const offset = dayDistance(from, date);
-    return Math.max(0, Math.min(bucketCount - 1, Math.floor(offset * bucketCount / totalDays)));
-  };
-  for (const contract of allContracts) {
-    if (isInRange(contract.createdAt)) trend[bucketFor(boliviaDate(new Date(contract.createdAt)))].created += 1;
-    const signedAt = getSignedAt(contract);
-    if (contract.estado === "firmado" && isInRange(signedAt)) trend[bucketFor(boliviaDate(new Date(signedAt!)))].signed += 1;
-  }
+  const trend = buildContractActivity(allContracts, { from, to, period: selectedTab });
 
-  const pendingReviewContracts = ["legal", "admin", "administrativo"].includes(session.role)
-    ? allContracts.filter((contract) => contract.estado === "revision").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    : [];
   const dateRangeLabel = `${new Date(`${from}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })} – ${new Date(`${to}T12:00:00Z`).toLocaleDateString("es-BO", { timeZone })}`;
-  const selectedTab = hasCustomRange ? "custom" : period;
-  const periodHref = (value: "week" | "month" | "year") => `/dashboard?period=${value}`;
-  const contractsQueueTitle = session.role === "legal" ? "Contratos por revisar" : "Contratos pendientes de aprobación";
-  const contractsQueueDescription = session.role === "legal" ? "Pendientes de revisión legal." : "Pendientes de validación administrativa.";
+  const periodHref = (value: "week" | "month" | "year" | "day") => `/dashboard?period=${value}`;
 
   return (
     <div className={`space-y-5 sm:space-y-6 ${session.role === "admin" || session.role === "administrativo" ? "dashboard-panel-effects" : ""}`}>
@@ -351,10 +223,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="flex flex-col gap-5 border-b border-stone-100 px-5 py-5 dark:border-carbon-800 sm:px-6 lg:flex-row lg:items-start lg:justify-between">
           <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-gold-700 dark:text-gold-300">Rendimiento operativo</p><h2 className="mt-1 text-lg font-semibold text-ink dark:text-white">Resumen general</h2><p className="mt-1 text-sm text-ink-mute dark:text-carbon-400">{dateRangeLabel} · datos de contratos</p></div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center lg:justify-end">
-            <nav aria-label="Periodo de análisis" className="inline-flex rounded-xl bg-stone-100 p-1 dark:bg-carbon-950">
-              {([["week", "Semanal"], ["month", "Mensual"], ["year", "Anual"]] as const).map(([value, label]) => <Link key={value} href={periodHref(value)} aria-current={selectedTab === value ? "page" : undefined} className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${selectedTab === value ? "bg-white text-ink shadow-sm dark:bg-carbon-800 dark:text-white" : "text-ink-mute hover:text-ink dark:text-carbon-400 dark:hover:text-white"}`}>{label}</Link>)}
+            <nav aria-label="Periodo de análisis" className="inline-flex flex-wrap gap-1 rounded-xl bg-stone-100 p-1 dark:bg-carbon-950">
+              {([["year", "Año actual"], ["month", "Mes actual"], ["week", "Semana actual"], ["day", "Hoy"]] as const).map(([value, label]) => <Link key={value} href={periodHref(value)} aria-current={selectedTab === value ? "page" : undefined} className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${selectedTab === value ? "bg-white text-ink shadow-sm dark:bg-carbon-800 dark:text-white" : "text-ink-mute hover:text-ink dark:text-carbon-400 dark:hover:text-white"}`}>{label}</Link>)}
             </nav>
-            <a href={`/api/export?format=xlsx&from=${from}&to=${to}`} className="btn-ghost inline-flex items-center justify-center gap-2" aria-label="Exportar el reporte filtrado a Excel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></svg>Exportar XLSX</a>
+            <a href={`/api/export?format=xlsx&from=${from}&to=${to}&period=${selectedTab}`} className="btn-export-excel" aria-label="Exportar el reporte filtrado a Excel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" /></svg>Exportar a Excel</a>
           </div>
         </div>
         <form method="get" className="flex min-w-0 flex-wrap items-end gap-3 bg-stone-50/70 p-4 dark:bg-carbon-950/50 sm:px-6" autoComplete="off">
@@ -371,14 +243,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      <div className={`grid min-w-0 items-stretch gap-4 ${closuresEnabledForOffice ? "xl:grid-cols-3" : "md:grid-cols-2"}`}>
-        <PendingContractsPanel contracts={pendingReviewContracts} title={contractsQueueTitle} description={contractsQueueDescription} />
-        {closuresEnabledForOffice && <PendingClosuresPanel closures={pendingClosures} />}
-        <ContractStatusChart data={byStatus} />
-      </div>
+      <ContractActivityChart key={from + to + selectedTab} data={trend} rangeLabel={dateRangeLabel} />
 
-      <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.8fr)]">
-        <TrendChart data={trend} />
+      <div className="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <ContractStatusChart data={byStatus} />
         <section className="panel min-w-0 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-4 dark:border-carbon-800 sm:px-6"><div><h2 className="text-sm font-semibold text-ink dark:text-white">Actividad reciente</h2><p className="mt-1 text-xs text-ink-mute dark:text-carbon-400">Los últimos cinco contratos registrados en el periodo.</p></div><Link href="/contratos" className="shrink-0 text-sm font-semibold text-gold-700 transition hover:text-gold-600 dark:text-gold-300">Ver contratos →</Link></div>
           <ul className="max-h-[220px] divide-y divide-stone-100 overflow-y-auto [scrollbar-gutter:stable] dark:divide-carbon-800">
