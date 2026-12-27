@@ -5,6 +5,8 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LegalOfficeSwitcher } from "@/components/legal-office-forms";
+import { HeaderNotifications } from "@/components/header-notifications";
+import type { HeaderNotification } from "@/lib/header-notifications";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { Role } from "@/lib/session";
 import { SessionActivityMonitor } from "@/components/session-activity-monitor";
@@ -38,6 +40,7 @@ function isActiveLink(pathname: string, href: string) {
 
 const pageName: Record<string, string> = {
   "/dashboard": "Dashboard",
+  "/notificaciones": "Notificaciones",
   "/configuracion-seo": "SEO del sitio",
   "/contratos": "Contratos",
   "/contratos/nuevo": "Nuevo contrato",
@@ -63,11 +66,13 @@ export function AppShell({
   links,
   logoutAction,
   officeSwitcher,
+  notificationFeed,
 }: {
   children: React.ReactNode;
   user: { name: string; username: string; role: Role; officeName?: string; platformAdmin?: boolean; avatarUrl?: string };
   links: AppLink[];
   logoutAction: () => Promise<void>;
+  notificationFeed?: { officeId: string; notifications: HeaderNotification[] };
   officeSwitcher?: { offices: { id: string; name: string }[]; activeOfficeId: string };
 }) {
   const pathname = usePathname();
@@ -101,8 +106,8 @@ export function AppShell({
       <SessionActivityMonitor logoutAction={logoutAction} />
       {mobileOpen && <button aria-label="Cerrar menú" className="fixed inset-0 z-40 bg-carbon-950/50 backdrop-blur-[1px] lg:hidden" onClick={() => setMobileOpen(false)} />}
 
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[min(19rem,86vw)] flex-col border-r border-stone-200 bg-white transition-all duration-200 dark:border-carbon-800 dark:bg-carbon-900 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${collapsed ? "lg:w-[76px]" : "lg:w-64"} ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className={`flex h-[76px] items-center gap-3 border-b border-stone-100 dark:border-carbon-800 ${collapsed ? "px-3 lg:justify-center" : "px-6"}`}>
+      <aside aria-label="Barra lateral" className={`sidebar fixed inset-y-3 left-3 z-50 flex w-[min(19rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[1.75rem] border border-stone-200 bg-white dark:border-carbon-700 dark:bg-carbon-900 lg:sticky lg:top-3 lg:my-3 lg:ml-3 lg:h-[calc(100dvh-1.5rem)] lg:shrink-0 lg:translate-x-0 ${collapsed ? "lg:w-[76px]" : "lg:w-64"} ${mobileOpen ? "translate-x-0" : "-translate-x-[calc(100%+1.5rem)]"}`}>
+        <div className={`flex h-[76px] shrink-0 items-center gap-3 border-b border-stone-100 dark:border-carbon-800 ${collapsed ? "px-3 lg:justify-center" : "px-6"}`}>
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gold-500 text-sm font-bold tracking-tight text-white shadow-sm">C21</span>
           <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
             <p className="truncate text-sm font-semibold text-ink dark:text-white">Contratos</p>
@@ -114,7 +119,7 @@ export function AppShell({
         </div>
 
         <div className={`px-4 pb-2 pt-7 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-mute dark:text-carbon-500 ${collapsed ? "lg:hidden" : ""}`}>Espacio de trabajo</div>
-        <nav aria-label="Navegación principal" className={`flex-1 space-y-1 overflow-y-auto pb-4 ${collapsed ? "px-2" : "px-3"}`}>
+        <nav aria-label="Navegación principal" className={`min-h-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto py-3 ${collapsed ? "px-2" : "px-3"}`}>
           {links.map((link) => {
             if (link.group) {
               const groupLinks = links.filter((item) => item.group === link.group);
@@ -122,11 +127,25 @@ export function AppShell({
               const groupActive = groupLinks.some((item) => isActiveLink(pathname, item.href));
               const groupOpen = openGroups[link.group] ?? false;
               return <div key={link.group}>
-                <button type="button" title={collapsed ? link.group : undefined} aria-expanded={groupOpen} onClick={() => { if (collapsed) setCollapsed(false); setOpenGroups((groups) => ({ ...groups, [link.group!]: collapsed || !groups[link.group!] })); }} className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 ${groupActive ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-soft hover:bg-stone-50 dark:text-carbon-400 dark:hover:bg-carbon-800"}`}>
+                <button type="button" title={collapsed ? link.group : undefined} aria-expanded={groupOpen} data-active={groupActive || undefined} onClick={() => { if (collapsed) setCollapsed(false); setOpenGroups((groups) => ({ ...groups, [link.group!]: collapsed || !groups[link.group!] })); }} className="sidebar-item group flex w-full items-center gap-3 px-3.5 py-3 text-left text-sm font-medium">
                   <Icon name={link.group === "Captaciones" ? "contracts" : "closures"} className="h-[19px] w-[19px] shrink-0" /> <span className={collapsed ? "lg:hidden" : ""}>{link.group}</span>
                   <span className={`ml-auto transition-transform ${groupOpen ? "rotate-90" : ""} ${collapsed ? "lg:hidden" : ""}`}><Icon name="chevron" className="h-4 w-4" /></span>
                 </button>
-                {groupOpen && <div className={`${collapsed ? "lg:hidden" : ""} ml-5 mt-1 space-y-1 border-l border-stone-200 pl-2 dark:border-carbon-700`}>{groupLinks.map((child) => { const childActive = isActiveLink(pathname, child.href); return <Link key={child.href} href={child.href} onClick={() => setMobileOpen(false)} aria-current={childActive ? "page" : undefined} className={`block rounded-lg px-3 py-2 text-xs font-medium ${childActive ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-mute hover:bg-stone-50 dark:text-carbon-400 dark:hover:bg-carbon-800"}`}>{child.label}</Link>; })}</div>}
+                {groupOpen && (
+                  <div className={`${collapsed ? "lg:hidden" : ""} ml-5 mt-1 space-y-1 border-l border-stone-200 pl-2 dark:border-carbon-700`}>
+                    {groupLinks.map((child) => (
+                      <Link
+                        key={child.href}
+                        href={child.href}
+                        onClick={() => setMobileOpen(false)}
+                        aria-current={isActiveLink(pathname, child.href) ? "page" : undefined}
+                        className="sidebar-item sidebar-subitem block px-3 py-2 text-xs font-medium"
+                      >
+                        {child.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>;
             }
             const active = isActiveLink(pathname, link.href);
@@ -137,27 +156,27 @@ export function AppShell({
                 title={collapsed ? link.label : undefined}
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
-                className={`group flex items-center gap-3 rounded-xl py-3 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 ${collapsed ? "justify-center px-2" : "px-3.5"} ${active ? "bg-gold-50 text-gold-700 dark:bg-gold-500/10 dark:text-gold-300" : "text-ink-soft hover:bg-stone-50 hover:text-ink dark:text-carbon-400 dark:hover:bg-carbon-800 dark:hover:text-white"}`}
+                className={`sidebar-item group flex items-center gap-3 py-3 text-sm font-medium ${collapsed ? "px-3.5 lg:justify-center lg:px-2" : "px-3.5"}`}
               >
-                <Icon name={link.icon} className={`h-[19px] w-[19px] shrink-0 ${active ? "text-gold-700 dark:text-gold-300" : "text-ink-mute group-hover:text-ink-soft dark:text-carbon-500"}`} />
+                <Icon name={link.icon} className="h-[19px] w-[19px] shrink-0" />
                 <span className={collapsed ? "lg:hidden" : ""}>{link.label}</span>
-                {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-gold-600 dark:bg-gold-400" />}
+                {active && <span className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-gold-600 dark:bg-gold-400 ${collapsed ? "lg:hidden" : ""}`} />}
               </Link>
             );
           })}
         </nav>
-        <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expandir menú" : "Contraer menú"} aria-pressed={collapsed} title={collapsed ? "Expandir menú" : "Contraer menú"} className="m-3 hidden h-10 items-center justify-center gap-2 rounded-xl border border-stone-200 text-ink-soft transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-600 lg:flex dark:border-carbon-700 dark:hover:bg-carbon-800">
+        <button type="button" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expandir menú" : "Contraer menú"} aria-pressed={collapsed} title={collapsed ? "Expandir menú" : "Contraer menú"} className="sidebar-item m-3 hidden h-10 shrink-0 items-center justify-center gap-2 border border-stone-200 lg:flex dark:border-carbon-700">
           <Icon name="collapse" className={`h-5 w-5 transition-transform ${collapsed ? "rotate-180" : ""}`} /><span className={collapsed ? "lg:hidden" : "text-xs"}>Contraer menú</span>
         </button>
 
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b border-stone-200 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8 dark:border-carbon-800 dark:bg-carbon-900/95">
+        <header className="workspace-header sticky top-3 z-30 mx-3 mt-3 flex min-h-[76px] flex-wrap items-center gap-2 sm:flex-nowrap rounded-[1.5rem] border px-3 py-3 sm:gap-3 sm:px-5 lg:px-6">
           <button onClick={() => setMobileOpen(true)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-200 text-ink-soft hover:bg-stone-50 dark:border-carbon-700 dark:text-carbon-300 dark:hover:bg-carbon-800 lg:hidden" aria-label="Abrir menú">
             <Icon name="menu" />
           </button>
-          <nav aria-label="Miga de pan" className="min-w-0 text-xs text-ink-mute sm:text-sm dark:text-carbon-400">
+          <nav aria-label="Miga de pan" className="order-3 w-full min-w-0 text-xs text-ink-mute sm:order-none sm:w-auto sm:text-sm dark:text-carbon-400">
             <ol className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <li className="shrink-0">
                 {pathname === "/dashboard" ? (
@@ -188,6 +207,7 @@ export function AppShell({
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeToggle />
+            {notificationFeed && <HeaderNotifications key={`${user.username}:${notificationFeed.officeId}`} {...notificationFeed} officeName={user.officeName} />}
             <span className="hidden h-8 w-px bg-stone-200 sm:block dark:bg-carbon-700" />
             {officeSwitcher ? (
               <LegalOfficeSwitcher key={officeSwitcher.activeOfficeId} {...officeSwitcher}>{identity}</LegalOfficeSwitcher>

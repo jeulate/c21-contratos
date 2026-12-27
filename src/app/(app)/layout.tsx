@@ -1,3 +1,4 @@
+import { listHeaderNotifications } from "@/lib/header-notifications";
 import { listActiveLegalOffices } from "@/lib/legal-office-access";
 import { AppShell } from "@/components/app-shell";
 import { requireSession, isStaff } from "@/lib/auth";
@@ -62,10 +63,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : null;
   const switcherOffices = homeOffice ? [homeOffice, ...extraOffices].map(({ id, name }) => ({ id, name })) : [];
 
+  const notifications = await listHeaderNotifications(session);
+
   return (
     <AppShell
       user={{ name: session.name, username: session.username, role: session.role, officeName: office?.name, platformAdmin: session.platformAdmin, avatarUrl: profileUser?.advisorProfile?.photoId ? `/api/profile/avatar?id=${encodeURIComponent(profileUser.advisorProfile.photoId)}` : undefined }}
       links={links}
+      notificationFeed={!session.platformAdmin && session.officeId ? { officeId: session.officeId, notifications } : undefined}
       officeSwitcher={switcherOffices.length > 1 && session.officeId
         ? { offices: switcherOffices, activeOfficeId: session.officeId }
         : undefined}

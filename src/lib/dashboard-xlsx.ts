@@ -1,10 +1,11 @@
 import PizZip from "pizzip";
+import { CONTRACT_ACTIVITY_SERIES, type ContractActivityPoint } from "./contract-activity";
 
 export type DashboardXlsxInput = {
   from: string;
   to: string;
   metrics: { label: string; value: string | number }[];
-  activity: { label: string; created: number; signed: number }[];
+  activity: ContractActivityPoint[];
   statuses: { key: string; label: string; count: number; color: string }[];
   contractRows: (string | number | null)[][];
 };
@@ -38,7 +39,7 @@ function cellXml(reference: string, value: CellValue, style = 0) {
 
 function worksheetXml(rows: CellValue[][], widths: number[], drawing = false, dashboard = false) {
   const rowXml = rows.map((row, rowIndex) => {
-    const style = dashboard ? (rowIndex === 0 ? 2 : [3, 11].includes(rowIndex) ? 1 : 0) : (rowIndex === 0 ? 1 : 0);
+    const style = dashboard ? (rowIndex === 0 ? 2 : [3, 12].includes(rowIndex) ? 1 : 0) : (rowIndex === 0 ? 1 : 0);
     const cells = row.map((value, colIndex) => cellXml(`${columnName(colIndex)}${rowIndex + 1}`, value, style)).join("");
     return `<row r="${rowIndex + 1}">${cells}</row>`;
   }).join("");
@@ -65,10 +66,12 @@ function chartTitle(title: string) {
 function lineChartXml(activity: DashboardXlsxInput["activity"], startRow: number) {
   const endRow = startRow + activity.length - 1;
   const categoryFormula = `Dashboard!$A$${startRow}:$A$${endRow}`;
-  const series = [
-    { name: "Registrados", column: "B", values: activity.map((point) => point.created), color: "BEAF87" },
-    { name: "Aprobados", column: "C", values: activity.map((point) => point.signed), color: "64748B" },
-  ];
+  const series = CONTRACT_ACTIVITY_SERIES.map((item, index) => ({
+    name: item.label,
+    column: columnName(index + 1),
+    values: activity.map((point) => point[item.key]),
+    color: item.color.slice(1),
+  }));
   const seriesXml = series.map((item, index) => `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>
 <c:tx><c:strRef><c:f>Dashboard!$${item.column}$${startRow - 1}</c:f>${stringCache([item.name])}</c:strRef></c:tx>
 <c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="${item.color}"/></a:solidFill><a:prstDash val="solid"/></a:ln></c:spPr>
@@ -93,14 +96,14 @@ function doughnutChartXml(statuses: DashboardXlsxInput["statuses"], startRow: nu
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
 <c:date1904 val="0"/><c:lang val="es-BO"/><c:chart>${chartTitle("Contratos por estado")}<c:plotArea><c:layout/><c:doughnutChart><c:varyColors val="1"/>
 <c:ser><c:idx val="0"/><c:order val="0"/>${points}
-<c:cat><c:strRef><c:f>Dashboard!$E$${startRow}:$E$${endRow}</c:f>${stringCache(visible.map((status) => status.label))}</c:strRef></c:cat>
-<c:val><c:numRef><c:f>Dashboard!$F$${startRow}:$F$${endRow}</c:f>${numberCache(visible.map((status) => status.count))}</c:numRef></c:val>
+<c:cat><c:strRef><c:f>Dashboard!$H$${startRow}:$H$${endRow}</c:f>${stringCache(visible.map((status) => status.label))}</c:strRef></c:cat>
+<c:val><c:numRef><c:f>Dashboard!$I$${startRow}:$I$${endRow}</c:f>${numberCache(visible.map((status) => status.count))}</c:numRef></c:val>
 </c:ser><c:firstSliceAng val="270"/><c:holeSize val="58"/></c:doughnutChart></c:plotArea><c:legend><c:legendPos val="r"/><c:layout/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`;
 }
 
-function drawingXml() {
+function drawingXml(startRow: number) {
   const anchor = (fromCol: number, toCol: number, id: number, name: string, rel: string) => `<xdr:twoCellAnchor editAs="oneCell">
-<xdr:from><xdr:col>${fromCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>21</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${toCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>39</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:from><xdr:col>${fromCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${startRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${toCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${startRow + 18}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
 <xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id}" name="${name}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rel}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchor(0, 8, 2, "Actividad de contratos", "rId1")}${anchor(8, 16, 3, "Contratos por estado", "rId2")}</xdr:wsDr>`;
@@ -131,7 +134,7 @@ export function buildContractListXlsx(rows: CellValue[][]) {
 }
 
 export async function buildDashboardXlsx(input: DashboardXlsxInput) {
-  const activity = input.activity.length ? input.activity : [{ label: "Sin datos", created: 0, signed: 0 }];
+  const activity = input.activity.length ? input.activity : [{ label: "Sin datos", date: "", created: 0, signed: 0, canceled: 0, observed: 0, reviewing: 0 }];
   const statuses = input.statuses.length ? input.statuses : [{ key: "sin-datos", label: "Sin datos", count: 0, color: "#CBD5E1" }];
   const startActivity = 14;
   const startStatuses = 14;
@@ -143,11 +146,14 @@ export async function buildDashboardXlsx(input: DashboardXlsxInput) {
     ...input.metrics.map((metric) => [metric.label, metric.value]),
     [],
     [],
-    ["Periodo", "Registrados", "Aprobados", null, "Estado", "Cantidad"],
+    ["Periodo", "Creados", "Aprobados", "Anulados", "Observados", "En revisión", null, "Estado", "Cantidad"],
     ...Array.from({ length: Math.max(activity.length, statuses.length) }, (_, index) => [
       activity[index]?.label ?? null,
       activity[index]?.created ?? null,
       activity[index]?.signed ?? null,
+      activity[index]?.canceled ?? null,
+      activity[index]?.observed ?? null,
+      activity[index]?.reviewing ?? null,
       null,
       statuses[index]?.label ?? null,
       statuses[index]?.count ?? null,
@@ -176,10 +182,10 @@ export async function buildDashboardXlsx(input: DashboardXlsxInput) {
   zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${types.officeRel}"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="20000" windowHeight="12000"/></bookViews><sheets><sheet name="Dashboard" sheetId="1" r:id="rId1"/><sheet name="Contratos" sheetId="2" r:id="rId2"/></sheets><calcPr calcId="191029"/></workbook>`);
   zip.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${types.rel}"><Relationship Id="rId1" Type="${types.officeRel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${types.officeRel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${types.officeRel}/styles" Target="styles.xml"/></Relationships>`);
   zip.file("xl/styles.xml", workbookStyles);
-  zip.file("xl/worksheets/sheet1.xml", worksheetXml(summaryRows, [30, 18, 18, 4, 24, 16], true, true));
+  zip.file("xl/worksheets/sheet1.xml", worksheetXml(summaryRows, [30, 18, 18, 18, 18, 18, 4, 24, 16], true, true));
   zip.file("xl/worksheets/sheet2.xml", worksheetXml(contractRows, Array.from({ length: Math.max(1, ...contractRows.map((row) => row.length)) }, (_, index) => index === 0 ? 14 : index === 1 ? 22 : 20)));
   zip.file("xl/worksheets/_rels/sheet1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${types.rel}"><Relationship Id="rId1" Type="${types.officeRel}/drawing" Target="../drawings/drawing1.xml"/></Relationships>`);
-  zip.file("xl/drawings/drawing1.xml", drawingXml());
+  zip.file("xl/drawings/drawing1.xml", drawingXml(summaryRows.length + 1));
   zip.file("xl/drawings/_rels/drawing1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${types.rel}"><Relationship Id="rId1" Type="${types.officeRel}/chart" Target="../charts/chart1.xml"/><Relationship Id="rId2" Type="${types.officeRel}/chart" Target="../charts/chart2.xml"/></Relationships>`);
   zip.file("xl/charts/chart1.xml", lineChartXml(activity, startActivity));
   zip.file("xl/charts/chart2.xml", doughnutChartXml(statuses, startStatuses));
