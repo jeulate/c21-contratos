@@ -5,8 +5,9 @@ import { initialOwnerDocumentType, OWNER_DOCUMENT_TYPES, ownerDocumentHelp, owne
 import { CorporateSelect } from "./corporate-select";
 
 export function OwnerDocumentField({
-  id, name, typeName, initialType, selectedType, initialNumber, value, onChange, onTypeChange, className, invalid, feedback, required = true,
+  id, name, typeName, initialType, selectedType, initialNumber, value, onChange, onTypeChange, className, invalid, feedback, required = true, documentTypes = OWNER_DOCUMENT_TYPES,
 }: {
+  documentTypes?: readonly OwnerDocumentType[];
   id: string;
   name?: string;
   typeName?: string;
@@ -31,7 +32,7 @@ export function OwnerDocumentField({
         name={typeName}
         ariaLabel="Tipo de documento"
         value={type}
-        options={OWNER_DOCUMENT_TYPES.map((item) => ({ value: item, label: item }))}
+        options={documentTypes.map((item) => ({ value: item, label: item }))}
         onValueChange={(next) => {
           const selected = initialOwnerDocumentType(next);
           setType(selected);

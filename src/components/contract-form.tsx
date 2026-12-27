@@ -9,6 +9,7 @@ import { validityInWords, type ContractValidityUnit } from "@/lib/contract-valid
 import { CONTRACT_TYPES, CURRENCY_NAMES, CURRENCY_SYMBOLS, isTemplateBasedContract, STATES, type ContractType, type Currency } from "@/lib/contract-types";
 import type { CurrencyDefinition } from "@/lib/contract-currencies";
 import type { AdditionalContractOwner, Contract } from "@/lib/contracts";
+import { initialAdvisorDocumentType } from "@/lib/advisor-documents";
 import type { AdvisorProfile } from "@/lib/users";
 import { MAX_CONTRACT_EVIDENCE_IMAGES, MIN_CONTRACT_EVIDENCE_FILES } from "@/lib/contract-evidence-constants";
 import { DEFAULT_COUNTRY_CALLING_CODES, DEFAULT_IDENTITY_CITIES, DEFAULT_PROPERTY_TYPES, DEFAULT_VALIDITY_UNITS, type ContractFormOptions } from "@/lib/contract-form-option-defaults";
@@ -265,7 +266,7 @@ export function ContractForm({ contract, advisorProfile, profileSectionTitle = "
 
       {templateBased && selectedProfile && <section className="rounded-xl border border-gold-200 bg-gold-50/60 p-4 dark:border-carbon-700 dark:bg-carbon-950/50">
         <div className="mb-2 flex items-center gap-3"><SectionIcon type="advisor" /><h2 className="text-sm font-semibold text-ink dark:text-white">{profileSectionTitle}</h2></div>
-        <p className="mt-1 text-sm text-ink-soft dark:text-carbon-300">Se incorporan desde tu perfil: {selectedProfile.fullName} · C.I. {selectedProfile.identityNumber} · {selectedProfile.mobile} · {selectedProfile.email}</p>
+        <p className="mt-1 text-sm text-ink-soft dark:text-carbon-300">Se incorporan desde tu perfil: {selectedProfile.fullName} · {initialAdvisorDocumentType(selectedProfile.identityDocumentType, selectedProfile.identityNumber)} {selectedProfile.identityNumber} · {selectedProfile.mobile} · {selectedProfile.email}</p>
       </section>}
 
       {sections.map((section) => {
