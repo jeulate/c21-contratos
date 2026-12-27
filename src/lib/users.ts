@@ -23,6 +23,7 @@ export type User = {
 
 export type AdvisorProfile = {
   fullName: string;
+  identityDocumentType?: "CI" | "CI extranjero";
   identityNumber: string;
   identityIssuedIn: string;
   address: string;
