@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
 import { typeLabel } from "@/lib/contract-types";
-import type { AdvisorReviewNotification, Contract } from "@/lib/contracts";
+import type { Contract } from "@/lib/contracts";
 import { formatBoliviaDateTime } from "@/lib/format-date-time";
-import { AdvisorReviewNotifications } from "@/components/advisor-review-notifications";
-import { AdvisorClosureReviewNotifications } from "@/components/advisor-closure-review-notifications";
 import { MetricCard, MetricIcon, metricCardClassName, metricMonths, monthChange } from "@/components/dashboard-metric-card";
 import { ContractStatusChart } from "@/components/contract-status-chart";
 import { totalApprovedAdvisorCommissions } from "@/lib/closure-commission";
@@ -116,7 +114,7 @@ function AdvisorIndicators({ contracts, closures, today }: { contracts: Contract
   );
 }
 
-export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, readReviewNotificationIds, closureReviewNotifications, advisorClosures }: { advisorName: string; contracts: Contract[]; reviewNotifications: AdvisorReviewNotification[]; readReviewNotificationIds: string[]; closureReviewNotifications: Closure[]; advisorClosures: Closure[] | null }) {
+export function AdvisorDashboard({ advisorName, contracts, advisorClosures }: { advisorName: string; contracts: Contract[]; advisorClosures: Closure[] | null }) {
   const today = boliviaDate(new Date());
   const expiryThrough = shiftDate(today, UPCOMING_EXPIRY_WINDOW_DAYS);
   const upcoming = contracts
@@ -159,22 +157,9 @@ export function AdvisorDashboard({ advisorName, contracts, reviewNotifications, 
 
       {advisorClosures ? (
         <div className="[container-type:inline-size]">
-          <div className="grid min-w-0 items-start gap-5 sm:gap-6 xl:[@container(min-width:1040px)]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 xl:[@container(min-width:1040px)]:grid-cols-1">
-              <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
-              <AdvisorClosureReviewNotifications closures={closureReviewNotifications} />
-            </div>
-            <AdvisorIndicators contracts={contracts} closures={advisorClosures} today={today} />
-          </div>
+          <AdvisorIndicators contracts={contracts} closures={advisorClosures} today={today} />
         </div>
-      ) : (
-        <>
-          {summaryCards}
-          <div className="grid min-w-0 items-start gap-4">
-            <AdvisorReviewNotifications notifications={reviewNotifications} readNotificationIds={readReviewNotificationIds} />
-          </div>
-        </>
-      )}
+      ) : summaryCards}
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
         <section className="panel min-w-0 overflow-hidden">

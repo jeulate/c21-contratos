@@ -6,6 +6,7 @@ import { selectContractList, validContractListPeriod } from "@/lib/contract-list
 import { buildContractListXlsx, buildDashboardXlsx } from "@/lib/dashboard-xlsx";
 import { getDashboardExchangeRate } from "@/lib/dashboard-settings";
 import { getCurrencyCatalog } from "@/lib/contract-currencies";
+import { buildContractActivity, dashboardPeriod } from "@/lib/contract-activity";
 import { contractExpirationDate, UPCOMING_EXPIRY_WINDOW_DAYS } from "@/lib/contract-validity";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +31,6 @@ function shiftDate(date: string, amount: number) {
   const shifted = new Date(`${date}T12:00:00Z`);
   shifted.setUTCDate(shifted.getUTCDate() + amount);
   return shifted.toISOString().slice(0, 10);
-}
-
-function dayDistance(from: string, to: string) {
-  return Math.floor((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 }
 
 function signedAt(contract: Contract) {
@@ -125,7 +122,7 @@ export async function GET(request: Request) {
 
     if (format === "xlsx") {
       const [currencyCatalog, exchangeRate] = await Promise.all([getCurrencyCatalog(), getDashboardExchangeRate()]);
-      const signed = filteredContracts.filter((contract) => contract.estado === "firmado" && (() => {
+      const signed = allContracts.filter((contract) => contract.estado === "firmado" && (() => {
         const date = signedAt(contract);
         if (!date) return false;
         const localDate = boliviaDate(new Date(date));
@@ -142,29 +139,11 @@ export async function GET(request: Request) {
         return Boolean(expiry && expiry >= today && expiry <= expiryThrough);
       }).length;
 
-      const totalDays = Math.max(1, dayDistance(from, to) + 1);
-      const bucketCount = Math.min(8, totalDays);
-      const activity = Array.from({ length: bucketCount }, (_, index) => {
-        const startOffset = Math.floor(index * totalDays / bucketCount);
-        const endOffset = Math.max(startOffset, Math.floor((index + 1) * totalDays / bucketCount) - 1);
-        const start = shiftDate(from, startOffset);
-        return {
-          start,
-          label: new Intl.DateTimeFormat("es-BO", { timeZone, day: "2-digit", month: "short" }).format(new Date(`${start}T12:00:00Z`)),
-          created: 0,
-          signed: 0,
-        };
+      const activity = buildContractActivity(allContracts, {
+        from,
+        to,
+        period: query.has("period") ? dashboardPeriod(query.get("period")) : "custom",
       });
-      const bucketFor = (date: string) => Math.max(0, Math.min(bucketCount - 1, Math.floor(dayDistance(from, date) * bucketCount / totalDays)));
-      for (const contract of allContracts) {
-        const created = boliviaDate(new Date(contract.createdAt));
-        if (created >= from && created <= to) activity[bucketFor(created)].created += 1;
-        const signedDate = signedAt(contract);
-        if (contract.estado === "firmado" && signedDate) {
-          const localSigned = boliviaDate(new Date(signedDate));
-          if (localSigned >= from && localSigned <= to) activity[bucketFor(localSigned)].signed += 1;
-        }
-      }
 
       const colors: Record<string, string> = { firmado: "#159570", revision: "#BEAF87", observado: "#E28B45", borrador: "#8792A2", anulado: "#DC2626" };
       const statuses = countBy(filteredContracts, (contract) => contract.estado).map(([key, count]) => ({

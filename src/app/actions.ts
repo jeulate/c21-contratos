@@ -1,5 +1,7 @@
 "use server";
 
+import { readHeaderNotification } from "@/lib/header-notifications";
+
 import { initialOwnerDocumentType, isOwnerDocumentType, validOwnerDocument } from "@/lib/owner-documents";
 
 import { cookies } from "next/headers";
@@ -1521,4 +1523,15 @@ export async function deleteContractTemplateAction(_: FormState, fd: FormData): 
     return { error: (error as Error).message };
   }
   });
+}
+
+export async function readHeaderNotificationAction(officeId: string, id: string) {
+  const session = await requireSession();
+  try {
+    const result = await readHeaderNotification(session, officeId, id);
+    revalidatePath("/", "layout");
+    return result;
+  } catch {
+    return { error: "No se pudo marcar el aviso como leído. Vuelve a intentarlo." };
+  }
 }
